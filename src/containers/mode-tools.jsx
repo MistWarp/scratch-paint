@@ -381,6 +381,7 @@ class ModeTools extends React.Component {
             }
             setItemSelection(result, true);
             committed = true;
+            this.props.setSelectedItems(this.props.format);
             this.props.onUpdateImage();
         } catch (error) {
             log.warn('Could not combine the selected shapes:', error);
@@ -563,3 +564,5 @@ export default CopyPasteHOC(connect(
     mapStateToProps,
     mapDispatchToProps
 )(ModeTools));
+
+export {ModeTools};
