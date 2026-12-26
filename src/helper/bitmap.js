@@ -370,6 +370,12 @@ const drawEllipse = function (options, context) {
     return wasDrawn;
 };
 
+const ALPHA_MASK = new Uint32Array(new Uint8Array([0, 0, 0, 255]).buffer)[0];
+
+const toWords_ = function (data) {
+    return new Uint32Array(data.buffer, data.byteOffset, data.length >> 2);
+};
+
 const rowBlank_ = function (imageData, width, y) {
     for (let x = 0; x < width; ++x) {
         if (imageData.data[(y * width << 2) + (x << 2) + 3] !== 0) return false;
@@ -420,7 +426,7 @@ const getHitBounds = function (raster, rect) {
 const trim_ = function (raster) {
     const hitBounds = getHitBounds(raster);
     if (hitBounds.width && hitBounds.height) {
-        return raster.getSubRaster(getHitBounds(raster));
+        return raster.getSubRaster(hitBounds);
     }
     return null;
 };
@@ -589,49 +595,55 @@ const matchesColor_ = function (data, index, oldColor, tolerance) {
     );
 };
 
-/**
- * Flood fill one column beginning at the given point.
- * Based on http://www.williammalone.com/articles/html5-canvas-javascript-paint-bucket-tool/
- *
- * @param {!int} x The x coordinate at which to begin
- * @param {!int} y The y coordinate at which to begin
- * @param {!object} fill The fill being computed: source pixels, size, color to replace, tolerance and filled pixels
- * @param {!Array<Array<int>>} stack The stack of pixels we need to look at
- */
-const floodFillInternal_ = function (x, y, fill, stack) {
-    const {data, width, height, oldColor, tolerance, filled} = fill;
-    const fillable = (px, py) => {
-        const pixel = (py * width) + px;
-        return !filled[pixel] && matchesColor_(data, pixel * 4, oldColor, tolerance);
-    };
-    while (y > 0 && fillable(x, y - 1)) {
-        y--;
+const createFillableTest_ = function (fill) {
+    const {data, oldColor, tolerance, filled} = fill;
+    if (oldColor[3] === 0) {
+        return pixel => !filled[pixel] && data[(pixel * 4) + 3] === 0;
     }
-    let lastLeftMatchedColor = false;
-    let lastRightMatchedColor = false;
-    for (; y < height; y++) {
-        if (!fillable(x, y)) break;
-        filled[(y * width) + x] = 1;
-        if (x > 0) {
-            if (fillable(x - 1, y)) {
-                if (!lastLeftMatchedColor) {
-                    stack.push([x - 1, y]);
-                    lastLeftMatchedColor = true;
-                }
-            } else {
-                lastLeftMatchedColor = false;
+    if (tolerance === 0) {
+        const words = toWords_(data);
+        const oldWord = toWords_(new Uint8ClampedArray(oldColor))[0];
+        return pixel => !filled[pixel] && words[pixel] === oldWord;
+    }
+    return pixel => !filled[pixel] && matchesColor_(data, pixel * 4, oldColor, tolerance);
+};
+
+const addToFillBounds_ = function (fill, left, right, y) {
+    if (left < fill.left) fill.left = left;
+    if (right > fill.right) fill.right = right;
+    if (y < fill.top) fill.top = y;
+    if (y > fill.bottom) fill.bottom = y;
+};
+
+const floodFillInternal_ = function (x, y, fill) {
+    const {width, height, filled} = fill;
+    const fillable = createFillableTest_(fill);
+    const stack = [(y * width) + x];
+    const pushRuns = (from, to) => {
+        let inRun = false;
+        for (let pixel = from; pixel <= to; pixel++) {
+            if (!fillable(pixel)) {
+                inRun = false;
+            } else if (!inRun) {
+                stack.push(pixel);
+                inRun = true;
             }
         }
-        if (x < width - 1) {
-            if (fillable(x + 1, y)) {
-                if (!lastRightMatchedColor) {
-                    stack.push([x + 1, y]);
-                    lastRightMatchedColor = true;
-                }
-            } else {
-                lastRightMatchedColor = false;
-            }
-        }
+    };
+    while (stack.length) {
+        const seed = stack.pop();
+        if (!fillable(seed)) continue;
+        const row = Math.floor(seed / width);
+        const rowStart = row * width;
+        const rowEnd = rowStart + width - 1;
+        let left = seed;
+        while (left > rowStart && fillable(left - 1)) left--;
+        let right = seed;
+        while (right < rowEnd && fillable(right + 1)) right++;
+        filled.fill(1, left, right + 1);
+        addToFillBounds_(fill, left - rowStart, right - rowStart, row);
+        if (row > 0) pushRuns(left - width, right - width);
+        if (row < height - 1) pushRuns(left + width, right + width);
     }
 };
 
@@ -652,39 +664,55 @@ const fillStyleToColor_ = function (fillStyleString) {
 
 const startFill_ = function (x, y, color, sourceContext, destContext) {
     const {width, height} = sourceContext.canvas;
-    const data = sourceContext.getImageData(0, 0, width, height).data;
-    const start = ((y * width) + x) * 4;
     const inBounds = x >= 0 && y >= 0 && x < width && y < height;
-    const oldColor = inBounds ? data.slice(start, start + 4) : [0, 0, 0, 0];
     const tolerance = getFillColorTolerance();
     const noOpTolerance = destContext === sourceContext ? tolerance : 0;
-    if (matchesColor_(fillStyleToColor_(color), 0, oldColor, noOpTolerance)) return null;
+    const newColor = fillStyleToColor_(color);
+    if (inBounds && tolerance === 0 &&
+            matchesColor_(newColor, 0, sourceContext.getImageData(x, y, 1, 1).data, noOpTolerance)) {
+        return null;
+    }
+    const data = sourceContext.getImageData(0, 0, width, height).data;
+    const start = ((y * width) + x) * 4;
+    const oldColor = inBounds ? data.slice(start, start + 4) : [0, 0, 0, 0];
+    if (matchesColor_(newColor, 0, oldColor, noOpTolerance)) return null;
     return {
         data,
         width,
         height,
         oldColor,
         tolerance,
-        filled: new Uint8Array(width * height)
+        filled: new Uint8Array(width * height),
+        left: width,
+        right: -1,
+        top: height,
+        bottom: -1
     };
 };
 
 const commitFill_ = function (fill, color, destContext) {
-    const {width, height, filled} = fill;
-    const mask = new ImageData(width, height);
-    for (let pixel = 0; pixel < filled.length; pixel++) {
-        if (filled[pixel]) mask.data[(pixel * 4) + 3] = 255;
+    const {width, filled, left, right, top, bottom} = fill;
+    if (right < left) return;
+    const maskWidth = right - left + 1;
+    const maskHeight = bottom - top + 1;
+    const mask = new ImageData(maskWidth, maskHeight);
+    const maskWords = toWords_(mask.data);
+    for (let y = 0; y < maskHeight; y++) {
+        const row = ((y + top) * width) + left;
+        for (let x = 0; x < maskWidth; x++) {
+            if (filled[row + x]) maskWords[(y * maskWidth) + x] = ALPHA_MASK;
+        }
     }
-    const maskContext = createCanvas(width, height).getContext('2d');
+    const maskContext = createCanvas(maskWidth, maskHeight).getContext('2d');
     maskContext.putImageData(mask, 0, 0);
     destContext.save();
     destContext.globalCompositeOperation = 'destination-out';
-    destContext.drawImage(maskContext.canvas, 0, 0);
+    destContext.drawImage(maskContext.canvas, left, top);
     maskContext.globalCompositeOperation = 'source-in';
     maskContext.fillStyle = color;
-    maskContext.fillRect(0, 0, width, height);
+    maskContext.fillRect(0, 0, maskWidth, maskHeight);
     destContext.globalCompositeOperation = 'source-over';
-    destContext.drawImage(maskContext.canvas, 0, 0);
+    destContext.drawImage(maskContext.canvas, left, top);
     destContext.restore();
 };
 
@@ -704,11 +732,7 @@ const floodFill = function (x, y, color, sourceContext, destContext) {
     if (x < 0 || y < 0 || x >= sourceContext.canvas.width || y >= sourceContext.canvas.height) return false;
     const fill = startFill_(x, y, color, sourceContext, destContext);
     if (!fill) return false;
-    const stack = [[x, y]];
-    while (stack.length) {
-        const pop = stack.pop();
-        floodFillInternal_(pop[0], pop[1], fill, stack);
-    }
+    floodFillInternal_(x, y, fill);
     commitFill_(fill, color, destContext);
     return true;
 };
@@ -727,11 +751,20 @@ const floodFillAll = function (x, y, color, sourceContext, destContext) {
     y = ~~y;
     const fill = startFill_(x, y, color, sourceContext, destContext);
     if (!fill) return false;
-    const {data, oldColor, tolerance, filled} = fill;
-    for (let pixel = 0; pixel < filled.length; pixel++) {
-        if (matchesColor_(data, pixel * 4, oldColor, tolerance)) {
-            filled[pixel] = 1;
+    const {width, height, filled} = fill;
+    const fillable = createFillableTest_(fill);
+    for (let row = 0; row < height; row++) {
+        const rowStart = row * width;
+        let left = -1;
+        let right = -1;
+        for (let column = 0; column < width; column++) {
+            if (fillable(rowStart + column)) {
+                filled[rowStart + column] = 1;
+                if (left === -1) left = column;
+                right = column;
+            }
         }
+        if (left !== -1) addToFillBounds_(fill, left, right, row);
     }
     commitFill_(fill, color, destContext);
     return true;

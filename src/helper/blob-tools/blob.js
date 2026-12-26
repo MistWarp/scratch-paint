@@ -216,12 +216,7 @@ class Blobbiness {
 
         let mergedPath = lastPath;
         let i;
-        // Move down z order to first overlapping item
-        for (i = paths.length - 1; i >= 0 && !this.touches(paths[i], lastPath); i--) {
-            continue;
-        }
-        let mergedPathIndex = i;
-        for (; i >= 0; i--) {
+        for (i = paths.length - 1; i >= 0; i--) {
             if (!this.touches(paths[i], lastPath)) {
                 continue;
             }
@@ -229,13 +224,6 @@ class Blobbiness {
                 // Ignore for merge. Paths without fill need to be in paths though,
                 // since they can visibly change if z order changes
             } else if (this.colorMatch(paths[i], lastPath)) {
-                // Make sure the new shape isn't overlapped by anything that would
-                // visibly change if we change its z order
-                for (let j = mergedPathIndex; j > i; j--) {
-                    if (this.touches(paths[j], paths[i])) {
-                        continue;
-                    }
-                }
                 // Merge same fill color
                 const tempPath = mergedPath.unite(paths[i]);
                 tempPath.strokeColor = paths[i].strokeColor;
@@ -244,7 +232,6 @@ class Blobbiness {
                     tempPath.insertAbove(paths[i]); // First intersected path determines z position of the new path
                 } else {
                     tempPath.insertAbove(mergedPath); // Rest of merges join z index of merged path
-                    mergedPathIndex--; // Removed an item, so the merged path index decreases
                 }
                 mergedPath.remove();
                 mergedPath = tempPath;

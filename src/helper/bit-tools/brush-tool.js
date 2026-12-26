@@ -28,7 +28,6 @@ class BrushTool extends paper.Tool {
         this.lastPoint = null;
         this.cursorPreview = null;
         this.drawTarget = null;
-        this.maskTarget = null;
         this.maskBrush = null;
     }
     setColor (color) {
@@ -42,24 +41,22 @@ class BrushTool extends paper.Tool {
     }
     drawNextLine (previousPoint, nextPoint) {
         const roundedUpRadius = Math.ceil(this.size / 2);
-        const context = this.maskTarget || this.drawTarget.getContext('2d');
+        const context = this.drawTarget.getContext('2d');
         if (this.isEraser || !this.color) {
             context.globalCompositeOperation = 'destination-out';
         }
         forEachLinePoint(previousPoint, nextPoint, (x, y) => {
-            context.drawImage(this.maskBrush || this.tmpCanvas, ~~x - roundedUpRadius, ~~y - roundedUpRadius);
+            const left = ~~x - roundedUpRadius;
+            const top = ~~y - roundedUpRadius;
+            if (this.maskBrush) {
+                context.globalCompositeOperation = 'destination-out';
+                context.drawImage(this.maskBrush, left, top);
+                context.globalCompositeOperation = 'source-over';
+            }
+            context.drawImage(this.tmpCanvas, left, top);
         });
         if (this.isEraser || !this.color) {
             context.globalCompositeOperation = 'source-over';
-        }
-        if (this.maskTarget) {
-            const drawContext = this.drawTarget.getContext('2d');
-            const {width, height} = drawContext.canvas;
-            drawContext.globalCompositeOperation = 'source-over';
-            drawContext.drawImage(this.maskTarget.canvas, 0, 0);
-            drawContext.globalCompositeOperation = 'source-in';
-            drawContext.fillStyle = this.color;
-            drawContext.fillRect(0, 0, width, height);
         }
     }
     updateCursorIfNeeded () {
@@ -125,7 +122,6 @@ class BrushTool extends paper.Tool {
             this.drawTarget.position = getRaster().position;
 
             if (this.color && doesColorRequireMask(this.color)) {
-                this.maskTarget = createCanvas().getContext('2d');
                 this.maskBrush = getBrushMark(this.size, 'black', false);
             }
         }
@@ -151,7 +147,6 @@ class BrushTool extends paper.Tool {
             this.drawTarget.remove();
         }
         this.drawTarget = null;
-        this.maskTarget = null;
         this.maskBrush = null;
         this.onUpdateImage();
 
