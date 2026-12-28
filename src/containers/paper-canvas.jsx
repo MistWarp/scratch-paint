@@ -71,6 +71,9 @@ class PaperCanvas extends React.Component {
         paper.settings.handleSize = 0;
         // Make layers.
         setupLayers(this.props.format);
+        if (this.props.attachPaper) {
+            this.releasePaper = this.props.attachPaper(paper);
+        }
         updateTheme(this.props.theme);
         this.importImage(
             this.props.imageFormat, this.props.image, this.props.rotationCenterX, this.props.rotationCenterY,
@@ -100,6 +103,7 @@ class PaperCanvas extends React.Component {
         if (!this.shouldZoomToFit) {
             this.props.saveZoomLevel();
         }
+        if (this.releasePaper) this.releasePaper();
         paper.remove();
     }
     clearQueuedImport () {
@@ -403,6 +407,7 @@ class PaperCanvas extends React.Component {
 }
 
 PaperCanvas.propTypes = {
+    attachPaper: PropTypes.func,
     canvasRef: PropTypes.func,
     changeFormat: PropTypes.func.isRequired,
     clearHoveredItem: PropTypes.func.isRequired,

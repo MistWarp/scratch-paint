@@ -1,3 +1,5 @@
+import PaintHost from '../../lib/paint-host';
+import OnionControls from './onion-controls.jsx';
 import paper from '@turbowarp/paper';
 import classNames from 'classnames';
 import {connect} from 'react-redux';
@@ -547,6 +549,7 @@ const ZoomControls = props => {
     );
     return (
         <InputGroup className={styles.zoomControls}>
+            <OnionControls intl={props.intl} />
             <ButtonGroup className={styles.viewportControls}>
                 <Button
                     aria-label={text(messages.canvasTheme)}
@@ -632,6 +635,7 @@ const PaintEditorLayout = props => (
                     onUndo={props.onUndo}
                 >
                     <PaperCanvas
+                        attachPaper={props.attachPaper}
                         canvasRef={props.setCanvas}
                         image={props.image}
                         imageFormat={props.imageFormat}
@@ -698,21 +702,26 @@ const PaintEditorLayout = props => (
 );
 
 
-const PaintEditorComponent = props => (
-    <MediaQuery {...PHONE_QUERY}>
-        {phone => (
-            <PaintEditorLayout
-                {...props}
-                phone={phone}
-            />
-        )}
-    </MediaQuery>
-);
+const PaintEditorComponent = props => {
+    const host = React.useContext(PaintHost);
+    return (
+        <MediaQuery {...PHONE_QUERY}>
+            {phone => (
+                <PaintEditorLayout
+                    {...props}
+                    attachPaper={host && host.attachPaper}
+                    phone={phone}
+                />
+            )}
+        </MediaQuery>
+    );
+};
 
 /* eslint-disable react/no-unused-prop-types */
 const editorPropTypes = {
     canRedo: PropTypes.func.isRequired,
     canUndo: PropTypes.func.isRequired,
+    attachPaper: PropTypes.func,
     canvas: PropTypes.instanceOf(Element),
     colorInfo: Loupe.propTypes.colorInfo,
     format: PropTypes.oneOf(Object.keys(Formats)),
