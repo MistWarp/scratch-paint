@@ -1,3 +1,4 @@
+import PaintHost from '../lib/paint-host';
 import React from 'react';
 import PropTypes from 'prop-types';
 import ColorPickerLayout from '../lib/color-picker-layout';
@@ -30,6 +31,7 @@ class TWPaintEditorWrapper extends React.Component {
             /* eslint-disable no-unused-vars */
             onResetZoomLevels,
             /* eslint-enable no-unused-vars */
+            paintHost,
             colorPickerPreference,
             ...props
         } = this.props;
@@ -40,16 +42,19 @@ class TWPaintEditorWrapper extends React.Component {
                     set: square => this.setState({square})
                 }}
             >
-                <PaintEditor
-                    key={this.state.key}
-                    {...props}
-                />
+                <PaintHost.Provider value={paintHost}>
+                    <PaintEditor
+                        key={this.state.key}
+                        {...props}
+                    />
+                </PaintHost.Provider>
             </ColorPickerLayout.Provider>
         );
     }
 }
 
 TWPaintEditorWrapper.propTypes = {
+    paintHost: PropTypes.shape({attachPaper: PropTypes.func, onion: PropTypes.shape({})}),
     colorPickerPreference: PropTypes.shape({
         get: PropTypes.func.isRequired,
         set: PropTypes.func.isRequired,

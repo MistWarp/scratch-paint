@@ -1,0 +1,63 @@
+@import "../../css/colors.css";
+
+.controls {
+    position: relative;
+    display: flex;
+    margin-inline-end: 6px;
+    background: $ui-soft;
+    color: $text-primary;
+    border-radius: 10px;
+    padding: 2px;
+}
+
+.controls button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    min-height: 32px;
+    background: transparent;
+    border: 0;
+    padding: 0 7px;
+    border-radius: 8px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.controls button:hover { background: $accent-soft; }
+.controls button[aria-pressed=true] { background: var(--looks-secondary, #7653c5); color: white; }
+.panel, .notice {
+    position: absolute;
+    z-index: 20;
+    bottom: calc(100% + 8px);
+    left: var(--guide-left, 0);
+    box-sizing: border-box;
+    width: var(--guide-width, 285px);
+    max-height: var(--guide-height, 60vh);
+    overflow: auto;
+    background: $ui-surface;
+    color: $text-primary;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 13px;
+    box-shadow: 0 3px 18px #0003;
+}
+.notice { pointer-events: none; text-align: center; }
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 37px;
+}
+.row input[type=number], .row input[type=color] {
+    box-sizing: border-box;
+    width: 65px;
+    height: 30px;
+    background: $ui-soft;
+    color: inherit;
+    border: none;
+    border-radius: 6px;
+    padding: 4px;
+}
