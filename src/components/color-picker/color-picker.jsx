@@ -5,6 +5,8 @@ import {defineMessages, FormattedMessage, injectIntl, intlShape} from 'react-int
 import classNames from 'classnames';
 import parseColor from 'parse-color';
 
+import ColorSquare from './color-square.jsx';
+import ColorPickerLayout from '../../lib/color-picker-layout';
 import Slider, {CONTAINER_WIDTH, HANDLE_WIDTH} from '../forms/slider.jsx';
 import LabeledIconButton from '../labeled-icon-button/labeled-icon-button.jsx';
 import styles from './color-picker.css';
@@ -41,6 +43,19 @@ const messages = defineMessages({
     }
 });
 class ColorPickerComponent extends React.Component {
+    constructor (props) {
+        super(props);
+        this.handleSliders = () => this.context.set(false);
+        this.handleSquare = () => this.context.set(true);
+    }
+    componentDidMount () {
+        if (this.context && this.context.subscribe) {
+            this.unsubscribe = this.context.subscribe(() => this.forceUpdate());
+        }
+    }
+    componentWillUnmount () {
+        if (this.unsubscribe) this.unsubscribe();
+    }
     _makeBackground (channel) {
         const stops = [];
         // Generate the color slider background CSS gradients by adding
@@ -82,11 +97,36 @@ class ColorPickerComponent extends React.Component {
         return css;
     }
     render () {
+        const square = this.context && this.context.get();
         return (
             <div
                 className={styles.colorPickerContainer}
                 dir={this.props.rtl ? 'rtl' : 'ltr'}
             >
+                {this.context && (
+                    <div className={styles.layout}>
+                        <button
+                            aria-pressed={!square}
+                            type="button"
+                            onClick={this.handleSliders}
+                        >
+                            <FormattedMessage
+                                defaultMessage="Sliders"
+                                id="paint.colorPicker.sliders"
+                            />
+                        </button>
+                        <button
+                            aria-pressed={square}
+                            type="button"
+                            onClick={this.handleSquare}
+                        >
+                            <FormattedMessage
+                                defaultMessage="Square"
+                                id="paint.colorPicker.square"
+                            />
+                        </button>
+                    </div>
+                )}
                 {this.props.shouldShowGradientTools ? (
                     <div>
                         <div className={styles.row}>
@@ -209,7 +249,7 @@ class ColorPickerComponent extends React.Component {
                     </div>
                 ) : null}
                 <div className={styles.row}>
-                    <div className={styles.rowHeader}>
+                    <label className={styles.rowHeader}>
                         <span className={styles.labelName}>
                             <FormattedMessage
                                 defaultMessage="Color"
@@ -221,7 +261,7 @@ class ColorPickerComponent extends React.Component {
                             value={this.props.hue}
                             onChange={this.props.onHueChange}
                         />
-                    </div>
+                    </label>
                     <div className={styles.rowSlider}>
                         <Slider
                             background={this._makeBackground('hue')}
@@ -230,8 +270,16 @@ class ColorPickerComponent extends React.Component {
                         />
                     </div>
                 </div>
+                {square && (
+                    <ColorSquare
+                        brightness={this.props.brightness}
+                        hue={this.props.hue}
+                        saturation={this.props.saturation}
+                        onChange={this.props.onSquareChange}
+                    />
+                )}
                 <div className={styles.row}>
-                    <div className={styles.rowHeader}>
+                    <label className={styles.rowHeader}>
                         <span className={styles.labelName}>
                             <FormattedMessage
                                 defaultMessage="Saturation"
@@ -243,17 +291,19 @@ class ColorPickerComponent extends React.Component {
                             value={this.props.saturation}
                             onChange={this.props.onSaturationChange}
                         />
-                    </div>
-                    <div className={styles.rowSlider}>
-                        <Slider
-                            background={this._makeBackground('saturation')}
-                            value={this.props.saturation}
-                            onChange={this.props.onSaturationChange}
-                        />
-                    </div>
+                    </label>
+                    {!square && (
+                        <div className={styles.rowSlider}>
+                            <Slider
+                                background={this._makeBackground('saturation')}
+                                value={this.props.saturation}
+                                onChange={this.props.onSaturationChange}
+                            />
+                        </div>
+                    )}
                 </div>
                 <div className={styles.row}>
-                    <div className={styles.rowHeader}>
+                    <label className={styles.rowHeader}>
                         <span className={styles.labelName}>
                             <FormattedMessage
                                 defaultMessage="Brightness"
@@ -265,17 +315,19 @@ class ColorPickerComponent extends React.Component {
                             value={this.props.brightness}
                             onChange={this.props.onBrightnessChange}
                         />
-                    </div>
-                    <div className={styles.rowSlider}>
-                        <Slider
-                            background={this._makeBackground('brightness')}
-                            value={this.props.brightness}
-                            onChange={this.props.onBrightnessChange}
-                        />
-                    </div>
+                    </label>
+                    {!square && (
+                        <div className={styles.rowSlider}>
+                            <Slider
+                                background={this._makeBackground('brightness')}
+                                value={this.props.brightness}
+                                onChange={this.props.onBrightnessChange}
+                            />
+                        </div>
+                    )}
                 </div>
                 <div className={styles.row}>
-                    <div className={styles.rowHeader}>
+                    <label className={styles.rowHeader}>
                         <span className={styles.labelName}>
                             <FormattedMessage
                                 defaultMessage="Opacity"
@@ -287,7 +339,7 @@ class ColorPickerComponent extends React.Component {
                             value={this.props.alpha}
                             onChange={this.props.onAlphaChange}
                         />
-                    </div>
+                    </label>
                     <div className={styles.rowSlider}>
                         <Slider
                             lastSlider
@@ -359,7 +411,9 @@ class ColorPickerComponent extends React.Component {
     }
 }
 
+ColorPickerComponent.contextType = ColorPickerLayout;
 ColorPickerComponent.propTypes = {
+    onSquareChange: PropTypes.func.isRequired,
     alpha: PropTypes.number.isRequired,
     onAlphaChange: PropTypes.func.isRequired,
     hexColor: PropTypes.string,

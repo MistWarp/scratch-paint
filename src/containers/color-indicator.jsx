@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import React from 'react';
 import bindAll from 'lodash.bindall';
-import parseColor from 'parse-color';
+import {colorToHex} from '../lib/tw-color-utils';
 import {injectIntl, intlShape} from 'react-intl';
 
 import {getSelectedLeafItems} from '../helper/selection';
@@ -124,8 +124,8 @@ const makeColorIndicator = (label, isStroke) => {
             } else {
                 let color1 = this.props.color;
                 let color2 = this.props.color2;
-                color1 = color1 === null || color1 === MIXED ? color1 : parseColor(color1).hex;
-                color2 = color2 === null || color2 === MIXED ? color2 : parseColor(color2).hex;
+                color1 = color1 === null || color1 === MIXED ? color1 : colorToHex(color1);
+                color2 = color2 === null || color2 === MIXED ? color2 : colorToHex(color2);
                 this.props.onChangeColor(color1, 1);
                 this.props.onChangeColor(color2, 0);
             }
