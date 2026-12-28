@@ -1,6 +1,7 @@
-.readout {
-  width: 28px;
-  height: 16px;
+.readout[type="number"] {
+  width: 46px;
+  padding: 0 3px;
+  height: 22px;
   text-align: center;
   -moz-appearance: textfield;
   font: inherit;

@@ -1,5 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import ColorPickerLayout from '../lib/color-picker-layout';
 import PaintEditor from './paint-editor.jsx';
 import {connect} from 'react-redux';
 import {resetZoomLevels} from '../reducers/zoom-levels.js';
@@ -12,6 +13,7 @@ class TWPaintEditorWrapper extends React.Component {
     constructor (props) {
         super(props);
         this.state = {
+            square: false,
             key: 0
         };
     }
@@ -28,18 +30,31 @@ class TWPaintEditorWrapper extends React.Component {
             /* eslint-disable no-unused-vars */
             onResetZoomLevels,
             /* eslint-enable no-unused-vars */
+            colorPickerPreference,
             ...props
         } = this.props;
         return (
-            <PaintEditor
-                key={this.state.key}
-                {...props}
-            />
+            <ColorPickerLayout.Provider
+                value={colorPickerPreference || {
+                    get: () => this.state.square,
+                    set: square => this.setState({square})
+                }}
+            >
+                <PaintEditor
+                    key={this.state.key}
+                    {...props}
+                />
+            </ColorPickerLayout.Provider>
         );
     }
 }
 
 TWPaintEditorWrapper.propTypes = {
+    colorPickerPreference: PropTypes.shape({
+        get: PropTypes.func.isRequired,
+        set: PropTypes.func.isRequired,
+        subscribe: PropTypes.func
+    }),
     width: PropTypes.number,
     height: PropTypes.number,
     onResetZoomLevels: PropTypes.func

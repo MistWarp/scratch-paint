@@ -57,6 +57,8 @@ class ColorPicker extends React.Component {
             'handleChangeGradientTypeVertical',
             'handleHueChange',
             'handleSaturationChange',
+            'handleSquareChange',
+            'handleSwap',
             'handleBrightnessChange',
             'handleAlphaChange',
             'handleHexColorChange',
@@ -77,7 +79,8 @@ class ColorPicker extends React.Component {
         const color = newProps.colorIndex === 0 ? this.props.color : this.props.color2;
         const newColor = newProps.colorIndex === 0 ? newProps.color : newProps.color2;
         const colorSetByEyedropper = this.props.isEyeDropping && color !== newColor;
-        if (colorSetByEyedropper || this.props.colorIndex !== newProps.colorIndex) {
+        if (colorSetByEyedropper || this.swapping || this.props.colorIndex !== newProps.colorIndex) {
+            this.swapping = false;
             const hsv = this.getHsv(newColor);
             this.setState({
                 hue: hsv[0],
@@ -105,6 +108,13 @@ class ColorPicker extends React.Component {
         this.setState({hue: hue}, () => {
             this.handleColorChange();
         });
+    }
+    handleSwap () {
+        this.swapping = true;
+        this.props.onSwap();
+    }
+    handleSquareChange ({saturation, brightness}) {
+        this.setState({saturation, brightness, alpha: this.state.alpha || 1}, () => this.handleColorChange());
     }
     handleSaturationChange (saturation) {
         this.ensureNonZeroAlpha();
@@ -202,9 +212,10 @@ class ColorPicker extends React.Component {
                 onChangeGradientTypeVertical={this.handleChangeGradientTypeVertical}
                 onHueChange={this.handleHueChange}
                 onSaturationChange={this.handleSaturationChange}
+                onSquareChange={this.handleSquareChange}
                 onSelectColor={this.props.onSelectColor}
                 onSelectColor2={this.props.onSelectColor2}
-                onSwap={this.props.onSwap}
+                onSwap={this.props.onSwap && this.handleSwap}
                 onTransparent={this.handleTransparent}
             />
         );
