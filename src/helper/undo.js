@@ -3,6 +3,7 @@
 import paper from '@turbowarp/paper';
 import {hideGuideLayers, showGuideLayers, getRaster} from '../helper/layer';
 import {getSelectedLeafItems} from '../helper/selection';
+import waitForRaster from './wait-for-raster';
 import {getHitBounds} from '../helper/bitmap';
 import {rememberCleanSnapshot, restoreCleanSnapshot} from '../helper/canvas-noise';
 import Formats, {isVector, isBitmap} from '../lib/format';
@@ -44,31 +45,25 @@ const _restore = function (entry, setSelectedItems, onUpdateImage, isBitmapMode)
     setSelectedItems();
 
     // Ensure that all rasters are loaded before updating storage with new image data.
-    const rastersThatNeedToLoad = [];
-    const onLoad = () => {
-        if (!getRaster().loaded) return;
-        for (const raster of rastersThatNeedToLoad) {
-            if (!raster.loaded) return;
-        }
-        onUpdateImage(true /* skipSnapshot */);
-    };
-
+    const base = getRaster();
+    const rasters = isBitmapMode ? [] : paper.project.activeLayer.getItems({class: paper.Raster});
     // Bitmap mode should have at most 1 selected item
     if (isBitmapMode) {
         const selectedItems = getSelectedLeafItems();
         if (selectedItems.length === 1 && selectedItems[0] instanceof paper.Raster) {
-            rastersThatNeedToLoad.push(selectedItems[0]);
+            rasters.push(selectedItems[0]);
             if (selectedItems[0].data && selectedItems[0].data.expanded instanceof paper.Raster) {
-                rastersThatNeedToLoad.push(selectedItems[0].data.expanded);
+                rasters.push(selectedItems[0].data.expanded);
             }
         }
     }
 
-    getRaster().onLoad = onLoad;
-    for (const raster of rastersThatNeedToLoad) {
-        raster.onLoad = onLoad;
-        if (raster.loaded) raster.onLoad();
-    }
+    const pending = [base, ...rasters].filter(raster => !raster.loaded && raster.image && raster.image.src);
+    Promise.all(pending.map(waitForRaster)).then(() => {
+        if (base.project !== paper.project || !base.isInserted()) return;
+        if (isBitmapMode && (!base.loaded || rasters.some(raster => !raster.loaded))) return;
+        onUpdateImage(true);
+    });
 };
 
 const performUndo = function (undoState, dispatchPerformUndo, setSelectedItems, onUpdateImage) {

@@ -7,6 +7,7 @@ import Formats from '../lib/format';
 import log from '../log/log';
 
 import {performSnapshot} from '../helper/undo';
+import waitForRaster from '../helper/wait-for-raster';
 import {forgetCleanSnapshots, getCleanExport} from '../helper/canvas-noise';
 import {undoSnapshot, clearUndoState} from '../reducers/undo';
 import {isGroup, ungroupItems} from '../helper/group';
@@ -24,6 +25,7 @@ import {updateViewBounds} from '../reducers/view-bounds';
 import {saveZoomLevel, setZoomLevelId} from '../reducers/zoom-levels';
 import {setImportingImage} from '../lib/tw-is-importing-image';
 import fixSvgGradients from '../lib/fix-svg-gradients';
+import {fixEmbeddedImages, sizeEmbeddedImage} from '../lib/fix-svg-images';
 
 import styles from './paper-canvas.css';
 
@@ -107,6 +109,10 @@ class PaperCanvas extends React.Component {
         paper.remove();
     }
     clearQueuedImport () {
+        if (this.queuedSvg) {
+            this.queuedSvg = null;
+            setImportingImage(false);
+        }
         if (this.queuedImport) {
             window.clearTimeout(this.queuedImport);
             this.queuedImport = null;
@@ -244,13 +250,14 @@ class PaperCanvas extends React.Component {
         const parser = new DOMParser();
         const svgDom = parser.parseFromString(svg, 'text/xml');
         const viewBox = svgDom.documentElement.attributes.viewBox ?
-            svgDom.documentElement.attributes.viewBox.value.match(/\S+/g) : null;
+            svgDom.documentElement.attributes.viewBox.value.match(/[^,\s]+/g) : null;
         if (viewBox) {
             for (let i = 0; i < viewBox.length; i++) {
                 viewBox[i] = parseFloat(viewBox[i]);
             }
         }
-        const source = fixSvgGradients(svgDom) ? svgDom : svg;
+        const fixedImages = fixEmbeddedImages(svgDom);
+        const source = fixSvgGradients(svgDom) || fixedImages ? svgDom : svg;
 
         const {applyMatrix, insertItems} = paper.settings;
         const onImportFailed = function (error) {
@@ -264,19 +271,27 @@ class PaperCanvas extends React.Component {
             performSnapshot(paperCanvas.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
         };
 
+        const pictures = [];
         paper.project.importSVG(source, {
             expandShapes: true,
             insert: false,
             onError: onImportFailed,
+            onImport: (node, child) => {
+                if (node.localName !== 'image' || !child.image || !/^data:image\//i.test(child.image.src)) return;
+                sizeEmbeddedImage(node, child);
+                pictures.push(waitForRaster(child));
+            },
             onLoad: function (item) {
                 if (!item) {
                     onImportFailed();
                     return;
                 }
 
-                // Without the callback, rasters' load function has not been called yet, and they are
-                // positioned incorrectly
-                paperCanvas.queuedImport = paperCanvas.recalibrateSize(() => {
+                paperCanvas.queuedSvg = item;
+                paperCanvas.queuedImport = paperCanvas.recalibrateSize(async () => {
+                    if (pictures.length) await Promise.all(pictures);
+                    if (paperCanvas.queuedSvg !== item) return;
+                    paperCanvas.queuedSvg = null;
                     paperCanvas.props.updateViewBounds(paper.view.matrix);
                     paperCanvas.initializeSvg(item, rotationCenterX, rotationCenterY, viewBox);
                 });
