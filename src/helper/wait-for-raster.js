@@ -1,15 +1,15 @@
 const waitForRaster = raster => new Promise(resolve => {
-    let onLoad;
-    let onError;
-    const finish = loaded => {
-        raster.off('load', onLoad);
-        raster.off('error', onError);
-        resolve(loaded);
+    const listeners = {
+        load: () => {
+            raster.off(listeners);
+            resolve(true);
+        },
+        error: () => {
+            raster.off(listeners);
+            resolve(false);
+        }
     };
-    onLoad = () => finish(true);
-    onError = () => finish(false);
-    raster.on('load', onLoad);
-    raster.on('error', onError);
+    raster.on(listeners);
 });
 
 export default waitForRaster;
