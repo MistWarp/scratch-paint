@@ -5,6 +5,7 @@ const REDO = 'scratch-paint/undo/REDO';
 const SNAPSHOT = 'scratch-paint/undo/SNAPSHOT';
 const CLEAR = 'scratch-paint/undo/CLEAR';
 const RESTORE = 'scratch-paint/undo/RESTORE';
+const FINISH_RESTORE = 'scratch-paint/undo/FINISH_RESTORE';
 const MAX_STACK_SIZE = 100;
 const initialState = {
     stack: [],
@@ -20,7 +21,8 @@ const reducer = function (state, action) {
             return state;
         }
         return {
-            stack: state.stack,
+            ...state,
+            beforeRestore: state.beforeRestore || state,
             pointer: state.pointer - 1
         };
     case REDO:
@@ -29,32 +31,45 @@ const reducer = function (state, action) {
             return state;
         }
         return {
-            stack: state.stack,
+            ...state,
+            beforeRestore: state.beforeRestore || state,
             pointer: state.pointer + 1
         };
+    case FINISH_RESTORE:
+        return {...state, beforeRestore: null};
     case SNAPSHOT:
         if (!action.snapshot) {
             log.warn(`Couldn't create undo snapshot, no data provided`);
             return state;
         }
+        if (action.opening && state.pointer >= 0) {
+            const committed = state.beforeRestore || state;
+            const stack = committed.stack.slice();
+            stack[committed.pointer] = action.snapshot;
+            return {...committed, stack};
+        }
         // Overflowed or about to overflow
         if (state.pointer >= MAX_STACK_SIZE - 1) {
             return {
+                imageId: state.imageId,
                 // Make a stack of size MAX_STACK_SIZE, cutting off the oldest snapshots.
                 stack: state.stack.slice(state.pointer - MAX_STACK_SIZE + 2, state.pointer + 1).concat(action.snapshot),
                 pointer: MAX_STACK_SIZE - 1
             };
         }
         return {
+            imageId: state.imageId,
             // Performing an action clears the redo stack
             stack: state.stack.slice(0, state.pointer + 1).concat(action.snapshot),
             pointer: state.pointer + 1
         };
     case CLEAR:
-        return initialState;
+        return {...initialState, imageId: action.imageId};
     case RESTORE:
-        if (!action.state || !Array.isArray(action.state.stack)) return state;
+        if (!action.state || action.state.imageId !== state.imageId || !Array.isArray(action.state.stack)) return state;
         return {
+            ...state,
+            beforeRestore: state.beforeRestore || state,
             stack: action.state.stack,
             pointer: action.state.pointer
         };
@@ -64,9 +79,11 @@ const reducer = function (state, action) {
 };
 
 // Action creators ==================================
-const undoSnapshot = function (snapshot) {
+const finishRestore = () => ({type: FINISH_RESTORE});
+const undoSnapshot = function (snapshot, opening = false) {
     return {
         type: SNAPSHOT,
+        opening,
         snapshot: snapshot
     };
 };
@@ -90,9 +107,10 @@ const redo = function (format) {
         format: format
     };
 };
-const clearUndoState = function () {
+const clearUndoState = function (imageId) {
     return {
-        type: CLEAR
+        type: CLEAR,
+        imageId
     };
 };
 const restoreUndoState = function (state, format) {
@@ -105,6 +123,7 @@ const restoreUndoState = function (state, format) {
 
 export {
     reducer as default,
+    finishRestore,
     undo,
     redo,
     undoSnapshot,

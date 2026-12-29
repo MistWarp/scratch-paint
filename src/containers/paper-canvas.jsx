@@ -45,6 +45,9 @@ class PaperCanvas extends React.Component {
         ]);
     }
     componentDidMount () {
+        if (!this.props.imageId || this.props.undoImageId !== this.props.imageId) {
+            this.props.clearUndo(this.props.imageId);
+        }
         paper.setup(this.canvas);
         paper.view.on('resize', this.onViewResize);
         if (typeof ResizeObserver !== 'undefined') {
@@ -109,19 +112,23 @@ class PaperCanvas extends React.Component {
         paper.remove();
     }
     clearQueuedImport () {
-        if (this.queuedSvg) {
-            this.queuedSvg = null;
-            setImportingImage(false);
-        }
+        this.queuedSvg = null;
+        setImportingImage(false);
         if (this.queuedImport) {
             window.clearTimeout(this.queuedImport);
             this.queuedImport = null;
         }
         if (this.queuedImageToLoad) {
-            this.queuedImageToLoad.src = '';
             this.queuedImageToLoad.onload = null;
+            this.queuedImageToLoad.onerror = null;
+            this.queuedImageToLoad.src = '';
             this.queuedImageToLoad = null;
         }
+    }
+    failImport (error) {
+        log.error('Image import failed:', error);
+        setImportingImage(true);
+        this.props.onImportError();
     }
     switchCostume (format, image, rotationCenterX, rotationCenterY, oldZoomLevelId, newZoomLevelId, imageId) {
         if (oldZoomLevelId && oldZoomLevelId !== newZoomLevelId) {
@@ -136,7 +143,7 @@ class PaperCanvas extends React.Component {
             this.props.setZoomLevelId(newZoomLevelId);
         }
         if (isViewRotated()) paper.view.rotation = 0;
-        this.props.clearUndo();
+        this.props.clearUndo(imageId);
         this.props.clearSelectedItems();
         this.props.clearHoveredItem();
         this.props.clearPasteOffset();
@@ -178,39 +185,32 @@ class PaperCanvas extends React.Component {
 
             const imgElement = new Image();
             this.queuedImageToLoad = imgElement;
+            imgElement.onerror = () => {
+                if (this.queuedImageToLoad === imgElement) this.failImport('Bitmap could not be decoded');
+            };
             imgElement.onload = () => {
-                if (!this.queuedImageToLoad) return;
+                if (this.queuedImageToLoad !== imgElement) return;
                 this.queuedImageToLoad = null;
-
-                this.clearPaperCanvas();
-                setImportingImage(false);
-
-                if (typeof rotationCenterX === 'undefined') {
-                    rotationCenterX = imgElement.width / 2;
+                try {
+                    this.clearPaperCanvas();
+                    const x = typeof rotationCenterX === 'undefined' ? imgElement.width / 2 : rotationCenterX;
+                    const y = typeof rotationCenterY === 'undefined' ? imgElement.height / 2 : rotationCenterY;
+                    getRaster().drawImage(getCleanExport(imageId, imgElement, x, y) || imgElement,
+                        (ART_BOARD_WIDTH / 2) - x, (ART_BOARD_HEIGHT / 2) - y);
+                    this.maybeZoomToFit(true);
+                    this.recalibrateSize();
+                    performSnapshot(this.props.undoSnapshot, Formats.BITMAP_SKIP_CONVERT);
+                    setImportingImage(false);
+                } catch (error) {
+                    this.failImport(error);
                 }
-                if (typeof rotationCenterY === 'undefined') {
-                    rotationCenterY = imgElement.height / 2;
-                }
-
-                getRaster().drawImage(
-                    getCleanExport(imageId, imgElement, rotationCenterX, rotationCenterY) || imgElement,
-                    (ART_BOARD_WIDTH / 2) - rotationCenterX,
-                    (ART_BOARD_HEIGHT / 2) - rotationCenterY);
-
-                this.maybeZoomToFit(true /* isBitmap */);
-                performSnapshot(this.props.undoSnapshot, Formats.BITMAP_SKIP_CONVERT);
-                this.recalibrateSize();
             };
             imgElement.src = image;
         } else if (format === 'svg') {
             this.props.changeFormat(Formats.VECTOR_SKIP_CONVERT);
             this.importSvg(image, rotationCenterX, rotationCenterY);
         } else {
-            this.clearPaperCanvas();
-            log.error(`Didn't recognize format: ${format}. Use 'jpg', 'png' or 'svg'.`);
-            this.props.changeFormat(Formats.VECTOR_SKIP_CONVERT);
-            performSnapshot(this.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
-            this.recalibrateSize();
+            this.failImport(`Unrecognized image format: ${format}`);
         }
     }
     maybeZoomToFit (isBitmapMode) {
@@ -263,12 +263,7 @@ class PaperCanvas extends React.Component {
         const onImportFailed = function (error) {
             paper.settings.applyMatrix = applyMatrix;
             paper.settings.insertItems = insertItems;
-            log.error('SVG import failed:', error);
-            log.info(svg);
-            setImportingImage(false);
-            paperCanvas.clearPaperCanvas();
-            paperCanvas.props.changeFormat(Formats.VECTOR_SKIP_CONVERT);
-            performSnapshot(paperCanvas.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
+            paperCanvas.failImport(error);
         };
 
         const pictures = [];
@@ -289,17 +284,24 @@ class PaperCanvas extends React.Component {
 
                 paperCanvas.queuedSvg = item;
                 paperCanvas.queuedImport = paperCanvas.recalibrateSize(async () => {
-                    if (pictures.length) await Promise.all(pictures);
+                    const loaded = pictures.length ? await Promise.all(pictures) : [];
                     if (paperCanvas.queuedSvg !== item) return;
                     paperCanvas.queuedSvg = null;
-                    paperCanvas.props.updateViewBounds(paper.view.matrix);
-                    paperCanvas.initializeSvg(item, rotationCenterX, rotationCenterY, viewBox);
+                    if (loaded.includes(false)) {
+                        onImportFailed('Embedded picture could not be decoded');
+                        return;
+                    }
+                    try {
+                        paperCanvas.props.updateViewBounds(paper.view.matrix);
+                        paperCanvas.initializeSvg(item, rotationCenterX, rotationCenterY, viewBox);
+                    } catch (error) {
+                        onImportFailed(error);
+                    }
                 });
             }
         });
     }
     initializeSvg (item, rotationCenterX, rotationCenterY, viewBox) {
-        setImportingImage(false);
         this.clearPaperCanvas();
 
         if (this.queuedImport) this.queuedImport = null;
@@ -360,8 +362,9 @@ class PaperCanvas extends React.Component {
             ungroupItems([item]);
         }
 
-        performSnapshot(this.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
         this.maybeZoomToFit();
+        performSnapshot(this.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
+        setImportingImage(false);
     }
     onViewResize () {
         setWorkspaceBounds(true /* clipEmpty */);
@@ -437,11 +440,13 @@ PaperCanvas.propTypes = {
     ]),
     imageFormat: PropTypes.string, // The incoming image's data format, used during import. The user could switch this.
     imageId: PropTypes.string,
+    onImportError: PropTypes.func.isRequired,
     rotationCenterX: PropTypes.number,
     rotationCenterY: PropTypes.number,
     saveZoomLevel: PropTypes.func.isRequired,
     setZoomLevelId: PropTypes.func.isRequired,
     theme: PropTypes.string,
+    undoImageId: PropTypes.string,
     undoSnapshot: PropTypes.func.isRequired,
     updateViewBounds: PropTypes.func.isRequired,
     zoomLevelId: PropTypes.string,
@@ -453,15 +458,16 @@ const mapStateToProps = state => ({
     mode: state.scratchPaint.mode,
     cursor: state.scratchPaint.cursor,
     format: state.scratchPaint.format,
+    undoImageId: state.scratchPaint.undo.imageId,
     zoomLevels: state.scratchPaint.zoomLevels
 });
 const mapDispatchToProps = dispatch => ({
     undoSnapshot: snapshot => {
-        dispatch(undoSnapshot(snapshot));
+        dispatch(undoSnapshot(snapshot, true));
     },
-    clearUndo: () => {
+    clearUndo: imageId => {
         forgetCleanSnapshots();
-        dispatch(clearUndoState());
+        dispatch(clearUndoState(imageId));
     },
     clearSelectedItems: () => {
         dispatch(clearSelectedItems());

@@ -4,6 +4,7 @@ import paper from '@turbowarp/paper';
 import {hideGuideLayers, showGuideLayers, getRaster} from '../helper/layer';
 import {getSelectedLeafItems} from '../helper/selection';
 import waitForRaster from './wait-for-raster';
+import {beginRestore, isLoadingImage} from '../lib/tw-is-importing-image';
 import {getHitBounds} from '../helper/bitmap';
 import {rememberCleanSnapshot, restoreCleanSnapshot} from '../helper/canvas-noise';
 import Formats, {isVector, isBitmap} from '../lib/format';
@@ -30,7 +31,7 @@ const performSnapshot = function (dispatchPerformSnapshot, format) {
     showGuideLayers(guideLayers);
 };
 
-const _restore = function (entry, setSelectedItems, onUpdateImage, isBitmapMode) {
+const restoreLayers = function (entry, setSelectedItems, isBitmapMode) {
     for (let i = paper.project.layers.length - 1; i >= 0; i--) {
         const layer = paper.project.layers[i];
         if (!layer.data.isBackgroundGuideLayer &&
@@ -59,41 +60,51 @@ const _restore = function (entry, setSelectedItems, onUpdateImage, isBitmapMode)
     }
 
     const pending = [base, ...rasters].filter(raster => !raster.loaded && raster.image && raster.image.src);
-    Promise.all(pending.map(waitForRaster)).then(() => {
-        if (base.project !== paper.project || !base.isInserted()) return;
-        if (isBitmapMode && (!base.loaded || rasters.some(raster => !raster.loaded))) return;
-        onUpdateImage(true);
-    });
+    return {base, rasters, pending};
 };
 
-const performUndo = function (undoState, dispatchPerformUndo, setSelectedItems, onUpdateImage) {
+const restore = function (entry, dispatch, setSelectedItems, onUpdateImage, onImportError) {
+    if (isLoadingImage()) return;
+    const finish = beginRestore();
+    const isBitmapMode = isBitmap(entry.paintEditorFormat);
+    try {
+        const {base, rasters, pending} = restoreLayers(entry, setSelectedItems, isBitmapMode);
+        Promise.all(pending.map(waitForRaster)).then(loaded => {
+            if (!finish() || base.project !== paper.project || !base.isInserted()) return;
+            const incomplete = isBitmapMode && (!base.loaded || rasters.some(raster => !raster.loaded));
+            if (loaded.includes(false) || incomplete) {
+                if (onImportError) onImportError();
+                return;
+            }
+            onUpdateImage(true);
+        });
+    } catch (error) {
+        log.error('Could not restore the drawing:', error);
+        if (finish() && onImportError) onImportError();
+        return;
+    }
+    const format = isVector(entry.paintEditorFormat) ? Formats.VECTOR_SKIP_CONVERT :
+        isBitmapMode ? Formats.BITMAP_SKIP_CONVERT : null;
+    dispatch(format);
+};
+
+const performUndo = function (undoState, dispatchPerformUndo, setSelectedItems, onUpdateImage, onImportError) {
     if (undoState.pointer > 0) {
-        const state = undoState.stack[undoState.pointer - 1];
-        _restore(state, setSelectedItems, onUpdateImage, isBitmap(state.paintEditorFormat));
-        const format = isVector(state.paintEditorFormat) ? Formats.VECTOR_SKIP_CONVERT :
-            isBitmap(state.paintEditorFormat) ? Formats.BITMAP_SKIP_CONVERT : null;
-        dispatchPerformUndo(format);
+        restore(undoState.stack[undoState.pointer - 1], dispatchPerformUndo, setSelectedItems,
+            onUpdateImage, onImportError);
     }
 };
 
-
-const performRedo = function (undoState, dispatchPerformRedo, setSelectedItems, onUpdateImage) {
+const performRedo = function (undoState, dispatchPerformRedo, setSelectedItems, onUpdateImage, onImportError) {
     if (undoState.pointer >= 0 && undoState.pointer < undoState.stack.length - 1) {
-        const state = undoState.stack[undoState.pointer + 1];
-        _restore(state, setSelectedItems, onUpdateImage, isBitmap(state.paintEditorFormat));
-        const format = isVector(state.paintEditorFormat) ? Formats.VECTOR_SKIP_CONVERT :
-            isBitmap(state.paintEditorFormat) ? Formats.BITMAP_SKIP_CONVERT : null;
-        dispatchPerformRedo(format);
+        restore(undoState.stack[undoState.pointer + 1], dispatchPerformRedo, setSelectedItems,
+            onUpdateImage, onImportError);
     }
 };
 
-const performRestore = function (savedState, dispatchPerformRestore, setSelectedItems, onUpdateImage) {
+const performRestore = function (savedState, dispatchPerformRestore, setSelectedItems, onUpdateImage, onImportError) {
     const state = savedState && savedState.stack[savedState.pointer];
-    if (!state) return;
-    _restore(state, setSelectedItems, onUpdateImage, isBitmap(state.paintEditorFormat));
-    const format = isVector(state.paintEditorFormat) ? Formats.VECTOR_SKIP_CONVERT :
-        isBitmap(state.paintEditorFormat) ? Formats.BITMAP_SKIP_CONVERT : null;
-    dispatchPerformRestore(format);
+    if (state) restore(state, dispatchPerformRestore, setSelectedItems, onUpdateImage, onImportError);
 };
 
 const shouldShowUndo = function (undoState) {

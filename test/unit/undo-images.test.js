@@ -3,6 +3,7 @@ import paper from '@turbowarp/paper';
 import {getRaster, setupLayers} from '../../src/helper/layer';
 import {performRedo, performSnapshot, performUndo} from '../../src/helper/undo';
 import Formats from '../../src/lib/format';
+import {isImportingImage, setImportingImage} from '../../src/lib/tw-is-importing-image';
 
 const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const nextTask = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -26,6 +27,27 @@ describe('undoing a vector edit with embedded pictures', () => {
         stack.length = 0;
     });
 
+    test('a failed layer restore cannot advance undo history or write the cleared canvas', async () => {
+        const dispatch = jest.fn();
+        const update = jest.fn();
+        const fail = jest.fn();
+        let blocked;
+        const read = jest.spyOn(paper.project, 'importJSON').mockImplementation(() => {
+            blocked = isImportingImage();
+            throw new Error('Invalid undo entry');
+        });
+        try {
+            performUndo({stack, pointer: 1}, dispatch, jest.fn(), update, fail);
+            await nextTask();
+            expect(blocked).toBe(true);
+            expect(fail).toHaveBeenCalledTimes(1);
+            expect(dispatch).not.toHaveBeenCalled();
+            expect(update).not.toHaveBeenCalled();
+        } finally {
+            read.mockRestore();
+        }
+    });
+
     test('waits for both images even if the bitmap layer loads first', async () => {
         const update = jest.fn();
         performUndo({stack, pointer: 1}, jest.fn(), jest.fn(), update);
@@ -43,13 +65,43 @@ describe('undoing a vector edit with embedded pictures', () => {
         expect(update).toHaveBeenCalledWith(true);
     });
 
-    test('a broken or absent picture does not block the rest of the drawing', async () => {
+    test('a failed picture during undo blocks saving an incomplete drawing', async () => {
+        const update = jest.fn();
+        const fail = jest.fn();
+        performUndo({stack, pointer: 1}, jest.fn(), jest.fn(), update, fail);
+        expect(isImportingImage()).toBe(true);
+        const images = paper.project.activeLayer.getItems({class: paper.Raster});
+        finishLoading(getRaster());
+        images[1].emit('error');
+        finishLoading(images[0]);
+        await nextTask();
+        expect(fail).toHaveBeenCalledTimes(1);
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    test('a late undo error cannot interrupt a newer import', async () => {
+        const update = jest.fn();
+        const fail = jest.fn();
+        performUndo({stack, pointer: 1}, jest.fn(), jest.fn(), update, fail);
+        const images = paper.project.activeLayer.getItems({class: paper.Raster});
+        setImportingImage(true);
+        finishLoading(getRaster());
+        images[1].emit('error');
+        finishLoading(images[0]);
+        await nextTask();
+        expect(isImportingImage()).toBe(true);
+        expect(fail).not.toHaveBeenCalled();
+        expect(update).not.toHaveBeenCalled();
+        setImportingImage(false);
+    });
+
+    test('a raster without a source does not block the rest of the drawing', async () => {
         const update = jest.fn();
         const addEmptyRaster = () => paper.project.activeLayer.addChild(new paper.Raster());
         performUndo({stack, pointer: 1}, jest.fn(), addEmptyRaster, update);
         const images = paper.project.activeLayer.getItems({class: paper.Raster});
         finishLoading(getRaster());
-        images[1].emit('error');
+        finishLoading(images[1]);
         await nextTask();
         expect(update).not.toHaveBeenCalled();
         finishLoading(images[0]);

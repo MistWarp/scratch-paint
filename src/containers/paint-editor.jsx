@@ -382,6 +382,7 @@ class PaintEditor extends React.Component {
                 showNoiseNotice={this.state.showNoiseNotice}
                 onChangeTheme={this.handleChangeTheme}
                 onDismissNoiseNotice={this.handleDismissNoiseNotice}
+                onImportError={this.props.onImportError}
                 onManageFonts={this.props.onManageFonts}
                 onRedo={this.props.onRedo}
                 onRestoreUndo={this.props.onRestoreUndo}
@@ -423,6 +424,7 @@ PaintEditor.propTypes = {
     mode: PropTypes.oneOf(Object.keys(Modes)).isRequired,
     name: PropTypes.string,
     onDeactivateEyeDropper: PropTypes.func.isRequired,
+    onImportError: PropTypes.func.isRequired,
     onKeyPress: PropTypes.func.isRequired,
     onRedo: PropTypes.func.isRequired,
     onRestoreUndo: PropTypes.func,

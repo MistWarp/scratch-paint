@@ -1,6 +1,6 @@
 /* eslint-env jest */
 import undoReducer, {
-    undoSnapshot, undo, redo, clearUndoState, MAX_STACK_SIZE, restoreUndoState
+    undoSnapshot, undo, redo, clearUndoState, MAX_STACK_SIZE, restoreUndoState, finishRestore
 } from '../../src/reducers/undo';
 
 test('initialState', () => {
@@ -26,6 +26,44 @@ test('snapshot', () => {
     expect(reduxState.stack).toHaveLength(2);
     expect(reduxState.stack[0]).toEqual(state1);
     expect(reduxState.stack[1]).toEqual(state2);
+});
+
+test('reopening the same costume keeps its undo and redo entries without adding an edit', () => {
+    let state;
+    state = undoReducer(state, clearUndoState('sprite-one'));
+    state = undoReducer(state, undoSnapshot('first', true));
+    state = undoReducer(state, undoSnapshot('second'));
+    state = undoReducer(state, undoSnapshot('third'));
+    state = undoReducer(state, undo());
+    state = undoReducer(state, finishRestore());
+    state = undoReducer(state, undoSnapshot('reopened', true));
+    expect(state.imageId).toBe('sprite-one');
+    expect(state.pointer).toBe(1);
+    expect(state.stack).toEqual(['first', 'reopened', 'third']);
+    expect(undoReducer(state, redo()).pointer).toBe(2);
+});
+
+test('leaving before undo finishes keeps the last saved edit and its undo entry', () => {
+    let state;
+    state = undoReducer(state, clearUndoState('one'));
+    state = undoReducer(state, undoSnapshot('original', true));
+    state = undoReducer(state, undoSnapshot('edited'));
+    state = undoReducer(state, undo());
+    state = undoReducer(state, undoSnapshot('edited', true));
+    expect(state.pointer).toBe(1);
+    expect(state.stack).toEqual(['original', 'edited']);
+    expect(undoReducer(state, undo()).pointer).toBe(0);
+});
+
+test('another target cannot restore the previous costume history', () => {
+    let state;
+    state = undoReducer(state, clearUndoState('sprite-one'));
+    state = undoReducer(state, undoSnapshot('costume', true));
+    const stage = undoReducer(state, clearUndoState('stage-one'));
+    const reopened = undoReducer(stage, undoSnapshot('backdrop', true));
+    expect(reopened.pointer).toBe(0);
+    expect(reopened.stack).toEqual(['backdrop']);
+    expect(undoReducer(reopened, restoreUndoState(state))).toBe(reopened);
 });
 
 test('invalidSnapshot', () => {

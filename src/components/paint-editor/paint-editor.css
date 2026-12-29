@@ -1,6 +1,34 @@
 @import "../../css/colors.css";
 @import "../../css/units.css";
 
+.import-error {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    height: 100%;
+    padding: 16px;
+    box-sizing: border-box;
+    text-align: center;
+    font-size: 14px;
+    color: $text-primary;
+}
+
+.import-error button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--looks-secondary, #7653c5);
+    color: $accent-foreground;
+    font: inherit;
+    cursor: pointer;
+}
+
 .editor-container {
     width: 100%;
     height: 100%;
