@@ -138,7 +138,7 @@ describe('PaperCanvas SVG import', () => {
 
     test('a failed deferred import cannot be saved as a new costume', async () => {
         const canvas = makeCanvas();
-        canvas.initializeSvg = () => {
+        canvas.maybeZoomToFit = () => {
             throw new Error('Failed to place artwork');
         };
         canvas.importSvg('<svg xmlns="http://www.w3.org/2000/svg"><rect width="5" height="5"/></svg>');
@@ -147,6 +147,49 @@ describe('PaperCanvas SVG import', () => {
         expect(canvas.props.undoSnapshot).not.toHaveBeenCalled();
         expect(isImportingImage()).toBe(true);
         canvas.clearQueuedImport();
+        canvas.maybeZoomToFit = jest.fn();
+        canvas.importImage('svg', '<svg xmlns="http://www.w3.org/2000/svg"><rect width="12" height="8"/></svg>');
+        await canvas.recalibrateSize.mock.calls[1][0]();
+        expect(canvas.props.undoSnapshot).toHaveBeenCalledTimes(1);
+        expect(isImportingImage()).toBe(false);
+    });
+
+    test('a failed embedded picture blocks a partial snapshot only for the current costume', async () => {
+        const canvas = makeCanvas();
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">' +
+            '<rect width="10" height="10"/><image href="data:image/png;base64,AAAA" width="20" height="20"/></svg>';
+        canvas.importImage('svg', svg);
+        const previous = canvas.queuedSvg.getItems({class: paper.Raster})[0];
+        const stale = canvas.recalibrateSize.mock.calls[0][0]();
+        canvas.importImage('svg', svg);
+        previous.image.dispatchEvent(new Event('error'));
+        await stale;
+        expect(canvas.props.onImportError).not.toHaveBeenCalled();
+        const current = canvas.recalibrateSize.mock.calls[1][0]();
+        canvas.queuedSvg.getItems({class: paper.Raster})[0].image.dispatchEvent(new Event('error'));
+        await current;
+        expect(canvas.props.onImportError).toHaveBeenCalledTimes(1);
+        expect(canvas.props.undoSnapshot).not.toHaveBeenCalled();
+        expect(isImportingImage()).toBe(true);
+        canvas.clearQueuedImport();
+    });
+
+    test('a bitmap placement error keeps writes blocked', () => {
+        const canvas = makeCanvas();
+        const draw = jest.spyOn(paper.Raster.prototype, 'drawImage').mockImplementation(() => {
+            throw new Error('Cannot draw bitmap');
+        });
+        try {
+            canvas.importImage('png', pixel);
+            canvas.queuedImageToLoad.onload();
+            expect(draw).toHaveBeenCalled();
+            expect(canvas.props.onImportError).toHaveBeenCalledTimes(1);
+            expect(canvas.props.undoSnapshot).not.toHaveBeenCalled();
+            expect(isImportingImage()).toBe(true);
+        } finally {
+            draw.mockRestore();
+            canvas.clearQueuedImport();
+        }
     });
 
     test('only a pending bitmap can report an error and block editing', () => {

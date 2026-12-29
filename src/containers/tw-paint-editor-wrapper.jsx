@@ -8,6 +8,8 @@ import ColorPickerLayout from '../lib/color-picker-layout';
 import PaintEditor from './paint-editor.jsx';
 import {connect} from 'react-redux';
 import {resetZoomLevels} from '../reducers/zoom-levels.js';
+import {clearUndoState} from '../reducers/undo';
+import {forgetCleanSnapshots} from '../helper/canvas-noise';
 
 // PaintEditor currently can not handle dynamically changing width and height for various nontrivial reasons
 // However, we can work around that by creating a new PaintEditor whenever the width or height changes,
@@ -21,7 +23,10 @@ class TWPaintEditorWrapper extends React.Component {
             importFailed: false,
             key: 0
         };
-        this.handleImportError = () => this.setState({importFailed: true});
+        this.handleImportError = () => {
+            this.props.onClearUndo();
+            this.setState({importFailed: true});
+        };
         this.handleRetry = () => this.setState({importFailed: false});
     }
     componentWillReceiveProps (nextProps) {
@@ -67,6 +72,7 @@ class TWPaintEditorWrapper extends React.Component {
         const {
             /* eslint-disable no-unused-vars */
             onResetZoomLevels,
+            onClearUndo,
             /* eslint-enable no-unused-vars */
             paintHost,
             colorPickerPreference,
@@ -102,11 +108,16 @@ TWPaintEditorWrapper.propTypes = {
     }),
     width: PropTypes.number,
     height: PropTypes.number,
+    onClearUndo: PropTypes.func.isRequired,
     onResetZoomLevels: PropTypes.func
 };
 
 const mapStateToProps = () => ({});
 const mapDispatchToProps = dispatch => ({
+    onClearUndo: () => {
+        forgetCleanSnapshots();
+        dispatch(clearUndoState());
+    },
     onResetZoomLevels: () => dispatch(resetZoomLevels())
 });
 

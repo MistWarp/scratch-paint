@@ -188,25 +188,19 @@ class PaperCanvas extends React.Component {
             imgElement.onload = () => {
                 if (this.queuedImageToLoad !== imgElement) return;
                 this.queuedImageToLoad = null;
-
-                this.clearPaperCanvas();
-                setImportingImage(false);
-
-                if (typeof rotationCenterX === 'undefined') {
-                    rotationCenterX = imgElement.width / 2;
+                try {
+                    this.clearPaperCanvas();
+                    const x = typeof rotationCenterX === 'undefined' ? imgElement.width / 2 : rotationCenterX;
+                    const y = typeof rotationCenterY === 'undefined' ? imgElement.height / 2 : rotationCenterY;
+                    getRaster().drawImage(getCleanExport(imageId, imgElement, x, y) || imgElement,
+                        (ART_BOARD_WIDTH / 2) - x, (ART_BOARD_HEIGHT / 2) - y);
+                    this.maybeZoomToFit(true);
+                    this.recalibrateSize();
+                    performSnapshot(this.props.undoSnapshot, Formats.BITMAP_SKIP_CONVERT);
+                    setImportingImage(false);
+                } catch (error) {
+                    this.failImport(error);
                 }
-                if (typeof rotationCenterY === 'undefined') {
-                    rotationCenterY = imgElement.height / 2;
-                }
-
-                getRaster().drawImage(
-                    getCleanExport(imageId, imgElement, rotationCenterX, rotationCenterY) || imgElement,
-                    (ART_BOARD_WIDTH / 2) - rotationCenterX,
-                    (ART_BOARD_HEIGHT / 2) - rotationCenterY);
-
-                this.maybeZoomToFit(true /* isBitmap */);
-                performSnapshot(this.props.undoSnapshot, Formats.BITMAP_SKIP_CONVERT);
-                this.recalibrateSize();
             };
             imgElement.src = image;
         } else if (format === 'svg') {
@@ -287,9 +281,13 @@ class PaperCanvas extends React.Component {
 
                 paperCanvas.queuedSvg = item;
                 paperCanvas.queuedImport = paperCanvas.recalibrateSize(async () => {
-                    if (pictures.length) await Promise.all(pictures);
+                    const loaded = pictures.length ? await Promise.all(pictures) : [];
                     if (paperCanvas.queuedSvg !== item) return;
                     paperCanvas.queuedSvg = null;
+                    if (loaded.includes(false)) {
+                        onImportFailed('Embedded picture could not be decoded');
+                        return;
+                    }
                     try {
                         paperCanvas.props.updateViewBounds(paper.view.matrix);
                         paperCanvas.initializeSvg(item, rotationCenterX, rotationCenterY, viewBox);
@@ -361,8 +359,8 @@ class PaperCanvas extends React.Component {
             ungroupItems([item]);
         }
 
-        performSnapshot(this.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
         this.maybeZoomToFit();
+        performSnapshot(this.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
         setImportingImage(false);
     }
     onViewResize () {

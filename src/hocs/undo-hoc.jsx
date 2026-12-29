@@ -27,14 +27,16 @@ const UndoHOC = function (WrappedComponent) {
             ]);
         }
         handleUndo () {
-            performUndo(this.props.undoState, this.props.onUndo, this.handleSetSelectedItems, this.props.onUpdateImage);
+            performUndo(this.props.undoState, this.props.onUndo, this.handleSetSelectedItems,
+                this.props.onUpdateImage, this.props.onImportError);
         }
         handleRedo () {
-            performRedo(this.props.undoState, this.props.onRedo, this.handleSetSelectedItems, this.props.onUpdateImage);
+            performRedo(this.props.undoState, this.props.onRedo, this.handleSetSelectedItems,
+                this.props.onUpdateImage, this.props.onImportError);
         }
         handleRestore (savedState) {
             performRestore(savedState, format => this.props.onRestore(savedState, format),
-                this.handleSetSelectedItems, this.props.onUpdateImage);
+                this.handleSetSelectedItems, this.props.onUpdateImage, this.props.onImportError);
         }
         handleSetSelectedItems () {
             this.props.setSelectedItems(this.props.format);
@@ -68,6 +70,7 @@ const UndoHOC = function (WrappedComponent) {
 
     UndoWrapper.propTypes = {
         format: PropTypes.oneOf(Object.keys(Formats)),
+        onImportError: PropTypes.func.isRequired,
         onRedo: PropTypes.func.isRequired,
         onRestore: PropTypes.func.isRequired,
         onUndo: PropTypes.func.isRequired,

@@ -4,6 +4,7 @@ import paper from '@turbowarp/paper';
 import {hideGuideLayers, showGuideLayers, getRaster} from '../helper/layer';
 import {getSelectedLeafItems} from '../helper/selection';
 import waitForRaster from './wait-for-raster';
+import {beginRestore} from '../lib/tw-is-importing-image';
 import {getHitBounds} from '../helper/bitmap';
 import {rememberCleanSnapshot, restoreCleanSnapshot} from '../helper/canvas-noise';
 import Formats, {isVector, isBitmap} from '../lib/format';
@@ -30,7 +31,7 @@ const performSnapshot = function (dispatchPerformSnapshot, format) {
     showGuideLayers(guideLayers);
 };
 
-const _restore = function (entry, setSelectedItems, onUpdateImage, isBitmapMode) {
+const _restore = function (entry, setSelectedItems, onUpdateImage, isBitmapMode, onImportError) {
     for (let i = paper.project.layers.length - 1; i >= 0; i--) {
         const layer = paper.project.layers[i];
         if (!layer.data.isBackgroundGuideLayer &&
@@ -59,17 +60,21 @@ const _restore = function (entry, setSelectedItems, onUpdateImage, isBitmapMode)
     }
 
     const pending = [base, ...rasters].filter(raster => !raster.loaded && raster.image && raster.image.src);
-    Promise.all(pending.map(waitForRaster)).then(() => {
-        if (base.project !== paper.project || !base.isInserted()) return;
-        if (isBitmapMode && (!base.loaded || rasters.some(raster => !raster.loaded))) return;
+    const finish = beginRestore();
+    Promise.all(pending.map(waitForRaster)).then(loaded => {
+        if (!finish() || base.project !== paper.project || !base.isInserted()) return;
+        if (loaded.includes(false) || (isBitmapMode && (!base.loaded || rasters.some(raster => !raster.loaded)))) {
+            if (onImportError) onImportError();
+            return;
+        }
         onUpdateImage(true);
     });
 };
 
-const performUndo = function (undoState, dispatchPerformUndo, setSelectedItems, onUpdateImage) {
+const performUndo = function (undoState, dispatchPerformUndo, setSelectedItems, onUpdateImage, onImportError) {
     if (undoState.pointer > 0) {
         const state = undoState.stack[undoState.pointer - 1];
-        _restore(state, setSelectedItems, onUpdateImage, isBitmap(state.paintEditorFormat));
+        _restore(state, setSelectedItems, onUpdateImage, isBitmap(state.paintEditorFormat), onImportError);
         const format = isVector(state.paintEditorFormat) ? Formats.VECTOR_SKIP_CONVERT :
             isBitmap(state.paintEditorFormat) ? Formats.BITMAP_SKIP_CONVERT : null;
         dispatchPerformUndo(format);
@@ -77,20 +82,20 @@ const performUndo = function (undoState, dispatchPerformUndo, setSelectedItems, 
 };
 
 
-const performRedo = function (undoState, dispatchPerformRedo, setSelectedItems, onUpdateImage) {
+const performRedo = function (undoState, dispatchPerformRedo, setSelectedItems, onUpdateImage, onImportError) {
     if (undoState.pointer >= 0 && undoState.pointer < undoState.stack.length - 1) {
         const state = undoState.stack[undoState.pointer + 1];
-        _restore(state, setSelectedItems, onUpdateImage, isBitmap(state.paintEditorFormat));
+        _restore(state, setSelectedItems, onUpdateImage, isBitmap(state.paintEditorFormat), onImportError);
         const format = isVector(state.paintEditorFormat) ? Formats.VECTOR_SKIP_CONVERT :
             isBitmap(state.paintEditorFormat) ? Formats.BITMAP_SKIP_CONVERT : null;
         dispatchPerformRedo(format);
     }
 };
 
-const performRestore = function (savedState, dispatchPerformRestore, setSelectedItems, onUpdateImage) {
+const performRestore = function (savedState, dispatchPerformRestore, setSelectedItems, onUpdateImage, onImportError) {
     const state = savedState && savedState.stack[savedState.pointer];
     if (!state) return;
-    _restore(state, setSelectedItems, onUpdateImage, isBitmap(state.paintEditorFormat));
+    _restore(state, setSelectedItems, onUpdateImage, isBitmap(state.paintEditorFormat), onImportError);
     const format = isVector(state.paintEditorFormat) ? Formats.VECTOR_SKIP_CONVERT :
         isBitmap(state.paintEditorFormat) ? Formats.BITMAP_SKIP_CONVERT : null;
     dispatchPerformRestore(format);
