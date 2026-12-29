@@ -2,11 +2,13 @@
 import paper from '@turbowarp/paper';
 import PaperCanvas from '../../src/containers/paper-canvas.jsx';
 import {setupLayers} from '../../src/helper/layer';
+import {CENTER} from '../../src/helper/view';
 import Formats from '../../src/lib/format';
 
 const makeCanvas = () => {
     const canvas = new PaperCanvas.WrappedComponent({
         changeFormat: jest.fn(),
+        updateViewBounds: jest.fn(),
         undoSnapshot: jest.fn()
     });
     canvas.recalibrateSize = jest.fn();
@@ -19,7 +21,6 @@ const brokenArc = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="1
 const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const importRaster = (attributes, extra = '') => {
     const canvas = makeCanvas();
-    canvas.props.updateViewBounds = jest.fn();
     canvas.initializeSvg = jest.fn();
     canvas.importSvg('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
         `width="20" height="20">${extra}<g><image width="20" height="20" ${attributes}/></g></svg>`);
@@ -49,6 +50,16 @@ describe('PaperCanvas SVG import', () => {
 
     test('a remote href is never promoted to a Paper image source', () => {
         expect(importRaster(`href="https://example.invalid/file" xlink:href="${pixel}"`).source).toBe(pixel);
+    });
+
+    test('a comma-separated viewBox places an offset drawing at its rotation center', () => {
+        const canvas = makeCanvas();
+        canvas.maybeZoomToFit = jest.fn();
+        canvas.importSvg('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10" ' +
+            'viewBox="1800,-1200,20,10"><rect x="1800" y="-1200" width="20" height="10"/></svg>', 1810, -1195);
+        canvas.recalibrateSize.mock.calls[0][0]();
+        const path = paper.project.activeLayer.getItems({class: paper.Path})[0];
+        expect(path.position.equals(CENTER)).toBe(true);
     });
 
     test('an SVG that paper cannot import leaves an empty vector canvas and working paper settings', () => {
