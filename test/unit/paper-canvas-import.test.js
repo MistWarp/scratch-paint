@@ -4,10 +4,12 @@ import PaperCanvas from '../../src/containers/paper-canvas.jsx';
 import {setupLayers} from '../../src/helper/layer';
 import {CENTER} from '../../src/helper/view';
 import Formats from '../../src/lib/format';
+import {isImportingImage} from '../../src/lib/tw-is-importing-image';
 
 const makeCanvas = () => {
     const canvas = new PaperCanvas.WrappedComponent({
         changeFormat: jest.fn(),
+        onImportError: jest.fn(),
         updateViewBounds: jest.fn(),
         undoSnapshot: jest.fn()
     });
@@ -112,7 +114,7 @@ describe('PaperCanvas SVG import', () => {
         expect(path.position.equals(CENTER)).toBe(true);
     });
 
-    test('an SVG that paper cannot import leaves an empty vector canvas and working paper settings', () => {
+    test('an SVG import error restores Paper settings and does not create empty artwork', () => {
         const canvas = makeCanvas();
         const leftover = new paper.Path.Circle(new paper.Point(20, 20), 10);
         expect(leftover.isInserted()).toBe(true);
@@ -121,13 +123,44 @@ describe('PaperCanvas SVG import', () => {
 
         expect(paper.settings.insertItems).toBe(true);
         expect(paper.settings.applyMatrix).toBe(true);
-        expect(leftover.isInserted()).toBe(false);
+        expect(leftover.isInserted()).toBe(true);
         expect(canvas.recalibrateSize).not.toHaveBeenCalled();
-        expect(canvas.props.changeFormat).toHaveBeenLastCalledWith(Formats.VECTOR_SKIP_CONVERT);
+        expect(canvas.props.onImportError).toHaveBeenCalledTimes(1);
+        expect(canvas.props.undoSnapshot).not.toHaveBeenCalled();
+        expect(isImportingImage()).toBe(true);
+        canvas.importImage('svg', '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">' +
+            '<rect width="20" height="20" fill="red"/></svg>');
+        canvas.maybeZoomToFit = jest.fn();
+        canvas.recalibrateSize.mock.calls[0][0]();
         expect(canvas.props.undoSnapshot).toHaveBeenCalledTimes(1);
+        expect(isImportingImage()).toBe(false);
+    });
 
-        paper.setup(document.createElement('canvas'));
-        expect(() => setupLayers(Formats.VECTOR)).not.toThrow();
+    test('a failed deferred import cannot be saved as a new costume', async () => {
+        const canvas = makeCanvas();
+        canvas.initializeSvg = () => {
+            throw new Error('Failed to place artwork');
+        };
+        canvas.importSvg('<svg xmlns="http://www.w3.org/2000/svg"><rect width="5" height="5"/></svg>');
+        await canvas.recalibrateSize.mock.calls[0][0]();
+        expect(canvas.props.onImportError).toHaveBeenCalledTimes(1);
+        expect(canvas.props.undoSnapshot).not.toHaveBeenCalled();
+        expect(isImportingImage()).toBe(true);
+        canvas.clearQueuedImport();
+    });
+
+    test('only a pending bitmap can report an error and block editing', () => {
+        const canvas = makeCanvas();
+        canvas.importImage('png', 'data:image/png;base64,AAAA');
+        const stale = canvas.queuedImageToLoad.onerror;
+        canvas.importImage('png', 'data:image/png;base64,BBBB');
+        stale();
+        expect(canvas.props.onImportError).not.toHaveBeenCalled();
+        canvas.queuedImageToLoad.onerror();
+        expect(canvas.props.onImportError).toHaveBeenCalledTimes(1);
+        expect(canvas.props.undoSnapshot).not.toHaveBeenCalled();
+        expect(isImportingImage()).toBe(true);
+        canvas.clearQueuedImport();
     });
 
     test('an SVG whose gradient inherits from a later gradient imports', () => {

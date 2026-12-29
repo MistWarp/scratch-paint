@@ -109,19 +109,23 @@ class PaperCanvas extends React.Component {
         paper.remove();
     }
     clearQueuedImport () {
-        if (this.queuedSvg) {
-            this.queuedSvg = null;
-            setImportingImage(false);
-        }
+        this.queuedSvg = null;
+        setImportingImage(false);
         if (this.queuedImport) {
             window.clearTimeout(this.queuedImport);
             this.queuedImport = null;
         }
         if (this.queuedImageToLoad) {
-            this.queuedImageToLoad.src = '';
             this.queuedImageToLoad.onload = null;
+            this.queuedImageToLoad.onerror = null;
+            this.queuedImageToLoad.src = '';
             this.queuedImageToLoad = null;
         }
+    }
+    failImport (error) {
+        log.error('Image import failed:', error);
+        setImportingImage(true);
+        this.props.onImportError();
     }
     switchCostume (format, image, rotationCenterX, rotationCenterY, oldZoomLevelId, newZoomLevelId, imageId) {
         if (oldZoomLevelId && oldZoomLevelId !== newZoomLevelId) {
@@ -178,8 +182,11 @@ class PaperCanvas extends React.Component {
 
             const imgElement = new Image();
             this.queuedImageToLoad = imgElement;
+            imgElement.onerror = () => {
+                if (this.queuedImageToLoad === imgElement) this.failImport('Bitmap could not be decoded');
+            };
             imgElement.onload = () => {
-                if (!this.queuedImageToLoad) return;
+                if (this.queuedImageToLoad !== imgElement) return;
                 this.queuedImageToLoad = null;
 
                 this.clearPaperCanvas();
@@ -206,11 +213,7 @@ class PaperCanvas extends React.Component {
             this.props.changeFormat(Formats.VECTOR_SKIP_CONVERT);
             this.importSvg(image, rotationCenterX, rotationCenterY);
         } else {
-            this.clearPaperCanvas();
-            log.error(`Didn't recognize format: ${format}. Use 'jpg', 'png' or 'svg'.`);
-            this.props.changeFormat(Formats.VECTOR_SKIP_CONVERT);
-            performSnapshot(this.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
-            this.recalibrateSize();
+            this.failImport(`Unrecognized image format: ${format}`);
         }
     }
     maybeZoomToFit (isBitmapMode) {
@@ -263,12 +266,7 @@ class PaperCanvas extends React.Component {
         const onImportFailed = function (error) {
             paper.settings.applyMatrix = applyMatrix;
             paper.settings.insertItems = insertItems;
-            log.error('SVG import failed:', error);
-            log.info(svg);
-            setImportingImage(false);
-            paperCanvas.clearPaperCanvas();
-            paperCanvas.props.changeFormat(Formats.VECTOR_SKIP_CONVERT);
-            performSnapshot(paperCanvas.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
+            paperCanvas.failImport(error);
         };
 
         const pictures = [];
@@ -292,14 +290,17 @@ class PaperCanvas extends React.Component {
                     if (pictures.length) await Promise.all(pictures);
                     if (paperCanvas.queuedSvg !== item) return;
                     paperCanvas.queuedSvg = null;
-                    paperCanvas.props.updateViewBounds(paper.view.matrix);
-                    paperCanvas.initializeSvg(item, rotationCenterX, rotationCenterY, viewBox);
+                    try {
+                        paperCanvas.props.updateViewBounds(paper.view.matrix);
+                        paperCanvas.initializeSvg(item, rotationCenterX, rotationCenterY, viewBox);
+                    } catch (error) {
+                        onImportFailed(error);
+                    }
                 });
             }
         });
     }
     initializeSvg (item, rotationCenterX, rotationCenterY, viewBox) {
-        setImportingImage(false);
         this.clearPaperCanvas();
 
         if (this.queuedImport) this.queuedImport = null;
@@ -362,6 +363,7 @@ class PaperCanvas extends React.Component {
 
         performSnapshot(this.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
         this.maybeZoomToFit();
+        setImportingImage(false);
     }
     onViewResize () {
         setWorkspaceBounds(true /* clipEmpty */);
@@ -437,6 +439,7 @@ PaperCanvas.propTypes = {
     ]),
     imageFormat: PropTypes.string, // The incoming image's data format, used during import. The user could switch this.
     imageId: PropTypes.string,
+    onImportError: PropTypes.func.isRequired,
     rotationCenterX: PropTypes.number,
     rotationCenterY: PropTypes.number,
     saveZoomLevel: PropTypes.func.isRequired,

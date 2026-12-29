@@ -644,6 +644,7 @@ const PaintEditorLayout = props => (
                         rotationCenterY={props.rotationCenterY}
                         theme={props.theme}
                         zoomLevelId={props.zoomLevelId}
+                        onImportError={props.onImportError}
                         onUpdateImage={props.onUpdateImage}
                     />
                     <textarea
@@ -738,6 +739,7 @@ const editorPropTypes = {
     name: PropTypes.string,
     onChangeTheme: PropTypes.func.isRequired,
     onDismissNoiseNotice: PropTypes.func,
+    onImportError: PropTypes.func.isRequired,
     onManageFonts: PropTypes.func,
     onRedo: PropTypes.func.isRequired,
     onRestoreUndo: PropTypes.func,

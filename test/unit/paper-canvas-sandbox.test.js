@@ -3,6 +3,7 @@ import paper from '@turbowarp/paper';
 import PaperCanvas from '../../src/containers/paper-canvas.jsx';
 import {setupLayers} from '../../src/helper/layer';
 import Formats from '../../src/lib/format';
+import {isImportingImage} from '../../src/lib/tw-is-importing-image';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
     '<rect width="10" height="10" fill="#ff0000"/></svg>';
@@ -23,9 +24,10 @@ describe('PaperCanvas SVG import without a sandbox document', () => {
         paper.project.remove();
     });
 
-    test('a costume opened while paper cannot create its sandbox does not crash the paint editor', () => {
+    test('a missing sandbox prevents writing or saving a blank undo state', () => {
         const canvas = new PaperCanvas.WrappedComponent({
             changeFormat: jest.fn(),
+            onImportError: jest.fn(),
             undoSnapshot: jest.fn()
         });
         canvas.recalibrateSize = jest.fn();
@@ -36,7 +38,10 @@ describe('PaperCanvas SVG import without a sandbox document', () => {
         expect(paper.settings.insertItems).toBe(true);
         expect(paper.settings.applyMatrix).toBe(true);
         expect(canvas.recalibrateSize).not.toHaveBeenCalled();
-        expect(canvas.props.changeFormat).toHaveBeenLastCalledWith(Formats.VECTOR_SKIP_CONVERT);
-        expect(canvas.props.undoSnapshot).toHaveBeenCalledTimes(2);
+        expect(canvas.props.onImportError).toHaveBeenCalledTimes(2);
+        expect(canvas.props.undoSnapshot).not.toHaveBeenCalled();
+        expect(isImportingImage()).toBe(true);
+        canvas.clearQueuedImport();
+        expect(isImportingImage()).toBe(false);
     });
 });
