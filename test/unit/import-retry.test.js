@@ -2,11 +2,25 @@
 import React from 'react';
 import {shallow} from 'enzyme';
 import PaintEditorWrapper from '../../src/containers/tw-paint-editor-wrapper.jsx';
+import {isImportingImage, setImportingImage} from '../../src/lib/tw-is-importing-image';
 
 jest.mock('../../src/containers/paint-editor.jsx', () => 'PaintEditor');
 
 const Editor = PaintEditorWrapper.WrappedComponent;
 const fail = wrapper => wrapper.find('PaintEditor').prop('onImportError')();
+
+afterEach(() => setImportingImage(false));
+
+test('retry after a failed undo asks the host for the last saved edit', () => {
+    const onClearUndo = jest.fn();
+    const paintHost = {refreshImage: jest.fn()};
+    const wrapper = shallow(React.createElement(Editor, {image: 'old', imageId: 'one', paintHost, onClearUndo}));
+    fail(wrapper);
+    expect(isImportingImage()).toBe(true);
+    paintHost.refreshImage.mockImplementation(() => wrapper.setProps({image: 'edited'}));
+    wrapper.find('button').simulate('click');
+    expect(wrapper.find('PaintEditor').prop('image')).toBe('edited');
+});
 
 test('a failed import unmounts the tools until retry and keeps the original source', () => {
     const onClearUndo = jest.fn();

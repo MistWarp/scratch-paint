@@ -10,6 +10,7 @@ import {connect} from 'react-redux';
 import {resetZoomLevels} from '../reducers/zoom-levels.js';
 import {clearUndoState} from '../reducers/undo';
 import {forgetCleanSnapshots} from '../helper/canvas-noise';
+import {setImportingImage} from '../lib/tw-is-importing-image';
 
 // PaintEditor currently can not handle dynamically changing width and height for various nontrivial reasons
 // However, we can work around that by creating a new PaintEditor whenever the width or height changes,
@@ -24,15 +25,20 @@ class TWPaintEditorWrapper extends React.Component {
             key: 0
         };
         this.handleImportError = () => {
+            setImportingImage(true);
             this.props.onClearUndo();
             this.setState({importFailed: true});
         };
-        this.handleRetry = () => this.setState({importFailed: false});
+        this.handleRetry = () => {
+            const {paintHost} = this.props;
+            if (paintHost && paintHost.refreshImage) paintHost.refreshImage();
+            this.setState({importFailed: false});
+        };
     }
     componentWillReceiveProps (nextProps) {
         if (this.state.importFailed && (nextProps.imageId !== this.props.imageId ||
                 nextProps.image !== this.props.image)) {
-            this.handleRetry();
+            this.setState({importFailed: false});
         }
     }
     componentWillUpdate (nextProps) {
@@ -100,7 +106,11 @@ class TWPaintEditorWrapper extends React.Component {
 TWPaintEditorWrapper.propTypes = {
     image: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(HTMLImageElement)]),
     imageId: PropTypes.string,
-    paintHost: PropTypes.shape({attachPaper: PropTypes.func, onion: PropTypes.shape({})}),
+    paintHost: PropTypes.shape({
+        attachPaper: PropTypes.func,
+        refreshImage: PropTypes.func,
+        onion: PropTypes.shape({})
+    }),
     colorPickerPreference: PropTypes.shape({
         get: PropTypes.func.isRequired,
         set: PropTypes.func.isRequired,
