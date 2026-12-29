@@ -1,6 +1,6 @@
 /* eslint-env jest */
 import undoReducer, {
-    undoSnapshot, undo, redo, clearUndoState, MAX_STACK_SIZE, restoreUndoState
+    undoSnapshot, undo, redo, clearUndoState, MAX_STACK_SIZE, restoreUndoState, finishRestore
 } from '../../src/reducers/undo';
 
 test('initialState', () => {
@@ -35,11 +35,24 @@ test('reopening the same costume keeps its undo and redo entries without adding 
     state = undoReducer(state, undoSnapshot('second'));
     state = undoReducer(state, undoSnapshot('third'));
     state = undoReducer(state, undo());
+    state = undoReducer(state, finishRestore());
     state = undoReducer(state, undoSnapshot('reopened', true));
     expect(state.imageId).toBe('sprite-one');
     expect(state.pointer).toBe(1);
     expect(state.stack).toEqual(['first', 'reopened', 'third']);
     expect(undoReducer(state, redo()).pointer).toBe(2);
+});
+
+test('leaving before undo finishes keeps the last saved edit and its undo entry', () => {
+    let state;
+    state = undoReducer(state, clearUndoState('one'));
+    state = undoReducer(state, undoSnapshot('original', true));
+    state = undoReducer(state, undoSnapshot('edited'));
+    state = undoReducer(state, undo());
+    state = undoReducer(state, undoSnapshot('edited', true));
+    expect(state.pointer).toBe(1);
+    expect(state.stack).toEqual(['original', 'edited']);
+    expect(undoReducer(state, undo()).pointer).toBe(0);
 });
 
 test('another target cannot restore the previous costume history', () => {

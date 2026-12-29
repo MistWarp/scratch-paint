@@ -9,7 +9,7 @@ import {setSelectedItems} from '../reducers/selected-items';
 import {
     performUndo, performRedo, performRestore, shouldShowUndo, shouldShowRedo
 } from '../helper/undo';
-import {undo, redo, restoreUndoState} from '../reducers/undo';
+import {undo, redo, restoreUndoState, finishRestore} from '../reducers/undo';
 
 import Formats, {isBitmap} from '../lib/format';
 
@@ -21,6 +21,7 @@ const UndoHOC = function (WrappedComponent) {
                 'handleUndo',
                 'handleRedo',
                 'handleRestore',
+                'handleRestoredImage',
                 'handleSetSelectedItems',
                 'shouldShowUndo',
                 'shouldShowRedo'
@@ -28,16 +29,20 @@ const UndoHOC = function (WrappedComponent) {
         }
         handleUndo () {
             performUndo(this.props.undoState, this.props.onUndo, this.handleSetSelectedItems,
-                this.props.onUpdateImage, this.props.onImportError);
+                this.handleRestoredImage, this.props.onImportError);
         }
         handleRedo () {
             performRedo(this.props.undoState, this.props.onRedo, this.handleSetSelectedItems,
-                this.props.onUpdateImage, this.props.onImportError);
+                this.handleRestoredImage, this.props.onImportError);
         }
         handleRestore (savedState) {
             if (savedState && savedState.imageId !== this.props.undoState.imageId) return;
             performRestore(savedState, format => this.props.onRestore(savedState, format),
-                this.handleSetSelectedItems, this.props.onUpdateImage, this.props.onImportError);
+                this.handleSetSelectedItems, this.handleRestoredImage, this.props.onImportError);
+        }
+        handleRestoredImage (skipSnapshot) {
+            this.props.onUpdateImage(skipSnapshot);
+            this.props.onFinishRestore();
         }
         handleSetSelectedItems () {
             this.props.setSelectedItems(this.props.format);
@@ -51,6 +56,7 @@ const UndoHOC = function (WrappedComponent) {
         render () {
             const componentProps = omit(this.props, [
                 'format',
+                'onFinishRestore',
                 'onUndo',
                 'onRedo',
                 'onRestore',
@@ -71,6 +77,7 @@ const UndoHOC = function (WrappedComponent) {
 
     UndoWrapper.propTypes = {
         format: PropTypes.oneOf(Object.keys(Formats)),
+        onFinishRestore: PropTypes.func.isRequired,
         onImportError: PropTypes.func.isRequired,
         onRedo: PropTypes.func.isRequired,
         onRestore: PropTypes.func.isRequired,
@@ -89,6 +96,7 @@ const UndoHOC = function (WrappedComponent) {
         undoState: state.scratchPaint.undo
     });
     const mapDispatchToProps = dispatch => ({
+        onFinishRestore: () => dispatch(finishRestore()),
         setSelectedItems: format => {
             dispatch(setSelectedItems(getSelectedLeafItems(), isBitmap(format)));
         },
