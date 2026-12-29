@@ -3,6 +3,7 @@
 import paper from '@turbowarp/paper';
 import {hideGuideLayers, showGuideLayers, getRaster} from '../helper/layer';
 import {getSelectedLeafItems} from '../helper/selection';
+import waitForRaster from './wait-for-raster';
 import {getHitBounds} from '../helper/bitmap';
 import {rememberCleanSnapshot, restoreCleanSnapshot} from '../helper/canvas-noise';
 import Formats, {isVector, isBitmap} from '../lib/format';
@@ -28,16 +29,6 @@ const performSnapshot = function (dispatchPerformSnapshot, format) {
     dispatchPerformSnapshot(snapshot);
     showGuideLayers(guideLayers);
 };
-
-const waitForRaster = raster => new Promise(resolve => {
-    const finish = () => {
-        raster.off('load', finish);
-        raster.off('error', finish);
-        resolve();
-    };
-    raster.on('load', finish);
-    raster.on('error', finish);
-});
 
 const _restore = function (entry, setSelectedItems, onUpdateImage, isBitmapMode) {
     for (let i = paper.project.layers.length - 1; i >= 0; i--) {

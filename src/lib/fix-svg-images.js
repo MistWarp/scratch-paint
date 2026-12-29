@@ -13,7 +13,6 @@ const fixEmbeddedImages = svgDom => {
 const isAuto = value => !value || /^\s*(auto)?\s*$/i.test(value);
 
 const sizeEmbeddedImage = (node, raster) => {
-    if (node.localName !== 'image' || !raster.image) return;
     const width = node.getAttribute('width');
     const height = node.getAttribute('height');
     if (parseFloat(width) === 0 || parseFloat(height) === 0) {

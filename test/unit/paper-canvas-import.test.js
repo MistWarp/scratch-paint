@@ -21,11 +21,11 @@ const brokenArc = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="1
 const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const importRaster = (attributes, extra = '', size = 'width="20" height="20"') => {
     const canvas = makeCanvas();
-    canvas.initializeSvg = jest.fn();
     canvas.importSvg('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
         `width="20" height="20">${extra}<g><image ${size} ${attributes}/></g></svg>`);
-    canvas.recalibrateSize.mock.calls[0][0]();
-    return canvas.initializeSvg.mock.calls[0][0].getItems({class: paper.Raster})[0];
+    const raster = canvas.queuedSvg.getItems({class: paper.Raster})[0];
+    canvas.clearQueuedImport();
+    return raster;
 };
 
 describe('PaperCanvas SVG import', () => {
@@ -72,6 +72,34 @@ describe('PaperCanvas SVG import', () => {
         expect(load('width="12"')).toEqual([12, 6, 9, 8, true]);
         expect(load('width="1"')).toEqual([1, 0.5, 3.5, 5.25, true]);
         expect(load('width="0" height="8"')).toEqual([0, 8, 3, 9, false]);
+    });
+
+    test('the first undo snapshot waits for the embedded picture to be placed', async () => {
+        const canvas = makeCanvas();
+        canvas.maybeZoomToFit = jest.fn();
+        canvas.importSvg('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">' +
+            `<image href="${pixel}" width="20" height="20"/></svg>`, 10, 10);
+        const ready = canvas.recalibrateSize.mock.calls[0][0]();
+        expect(canvas.props.undoSnapshot).not.toHaveBeenCalled();
+        const raster = canvas.queuedSvg.getItems({class: paper.Raster})[0];
+        raster.image.dispatchEvent(new Event('load'));
+        await ready;
+        expect(canvas.props.undoSnapshot).toHaveBeenCalledTimes(1);
+        expect(raster.position.equals(CENTER)).toBe(true);
+    });
+
+    test('a late SVG image cannot replace the next costume', async () => {
+        const canvas = makeCanvas();
+        canvas.initializeSvg = jest.fn();
+        canvas.importSvg('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">' +
+            `<image href="${pixel}" width="20" height="20"/></svg>`);
+        const ready = canvas.recalibrateSize.mock.calls[0][0]();
+        expect(canvas.initializeSvg).not.toHaveBeenCalled();
+        const raster = canvas.queuedSvg.getItems({class: paper.Raster})[0];
+        canvas.clearQueuedImport();
+        raster.image.dispatchEvent(new Event('load'));
+        await ready;
+        expect(canvas.initializeSvg).not.toHaveBeenCalled();
     });
 
     test('a comma-separated viewBox places an offset drawing at its rotation center', () => {

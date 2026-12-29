@@ -7,6 +7,7 @@ import Formats from '../lib/format';
 import log from '../log/log';
 
 import {performSnapshot} from '../helper/undo';
+import waitForRaster from '../helper/wait-for-raster';
 import {forgetCleanSnapshots, getCleanExport} from '../helper/canvas-noise';
 import {undoSnapshot, clearUndoState} from '../reducers/undo';
 import {isGroup, ungroupItems} from '../helper/group';
@@ -108,6 +109,10 @@ class PaperCanvas extends React.Component {
         paper.remove();
     }
     clearQueuedImport () {
+        if (this.queuedSvg) {
+            this.queuedSvg = null;
+            setImportingImage(false);
+        }
         if (this.queuedImport) {
             window.clearTimeout(this.queuedImport);
             this.queuedImport = null;
@@ -266,20 +271,27 @@ class PaperCanvas extends React.Component {
             performSnapshot(paperCanvas.props.undoSnapshot, Formats.VECTOR_SKIP_CONVERT);
         };
 
+        const pictures = [];
         paper.project.importSVG(source, {
             expandShapes: true,
             insert: false,
             onError: onImportFailed,
-            onImport: sizeEmbeddedImage,
+            onImport: (node, child) => {
+                if (node.localName !== 'image' || !child.image || !/^data:image\//i.test(child.image.src)) return;
+                sizeEmbeddedImage(node, child);
+                pictures.push(waitForRaster(child));
+            },
             onLoad: function (item) {
                 if (!item) {
                     onImportFailed();
                     return;
                 }
 
-                // Without the callback, rasters' load function has not been called yet, and they are
-                // positioned incorrectly
-                paperCanvas.queuedImport = paperCanvas.recalibrateSize(() => {
+                paperCanvas.queuedSvg = item;
+                paperCanvas.queuedImport = paperCanvas.recalibrateSize(async () => {
+                    if (pictures.length) await Promise.all(pictures);
+                    if (paperCanvas.queuedSvg !== item) return;
+                    paperCanvas.queuedSvg = null;
                     paperCanvas.props.updateViewBounds(paper.view.matrix);
                     paperCanvas.initializeSvg(item, rotationCenterX, rotationCenterY, viewBox);
                 });
