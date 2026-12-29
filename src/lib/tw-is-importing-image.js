@@ -2,6 +2,7 @@ let _importingImage = false;
 let restore = null;
 
 export const isImportingImage = () => _importingImage;
+export const isLoadingImage = () => _importingImage && !restore;
 
 export const setImportingImage = newImporting => {
     restore = null;

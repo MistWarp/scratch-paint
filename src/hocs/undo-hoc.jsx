@@ -35,6 +35,7 @@ const UndoHOC = function (WrappedComponent) {
                 this.props.onUpdateImage, this.props.onImportError);
         }
         handleRestore (savedState) {
+            if (savedState && savedState.imageId !== this.props.undoState.imageId) return;
             performRestore(savedState, format => this.props.onRestore(savedState, format),
                 this.handleSetSelectedItems, this.props.onUpdateImage, this.props.onImportError);
         }
@@ -77,6 +78,7 @@ const UndoHOC = function (WrappedComponent) {
         onUpdateImage: PropTypes.func.isRequired,
         setSelectedItems: PropTypes.func.isRequired,
         undoState: PropTypes.shape({
+            imageId: PropTypes.string,
             stack: PropTypes.arrayOf(PropTypes.object).isRequired,
             pointer: PropTypes.number.isRequired
         })

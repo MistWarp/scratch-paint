@@ -27,6 +27,27 @@ describe('undoing a vector edit with embedded pictures', () => {
         stack.length = 0;
     });
 
+    test('a failed layer restore cannot advance undo history or write the cleared canvas', async () => {
+        const dispatch = jest.fn();
+        const update = jest.fn();
+        const fail = jest.fn();
+        let blocked;
+        const read = jest.spyOn(paper.project, 'importJSON').mockImplementation(() => {
+            blocked = isImportingImage();
+            throw new Error('Invalid undo entry');
+        });
+        try {
+            performUndo({stack, pointer: 1}, dispatch, jest.fn(), update, fail);
+            await nextTask();
+            expect(blocked).toBe(true);
+            expect(fail).toHaveBeenCalledTimes(1);
+            expect(dispatch).not.toHaveBeenCalled();
+            expect(update).not.toHaveBeenCalled();
+        } finally {
+            read.mockRestore();
+        }
+    });
+
     test('waits for both images even if the bitmap layer loads first', async () => {
         const update = jest.fn();
         performUndo({stack, pointer: 1}, jest.fn(), jest.fn(), update);

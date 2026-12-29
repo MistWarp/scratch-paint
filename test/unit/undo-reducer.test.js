@@ -28,6 +28,31 @@ test('snapshot', () => {
     expect(reduxState.stack[1]).toEqual(state2);
 });
 
+test('reopening the same costume keeps its undo and redo entries without adding an edit', () => {
+    let state;
+    state = undoReducer(state, clearUndoState('sprite-one'));
+    state = undoReducer(state, undoSnapshot('first', true));
+    state = undoReducer(state, undoSnapshot('second'));
+    state = undoReducer(state, undoSnapshot('third'));
+    state = undoReducer(state, undo());
+    state = undoReducer(state, undoSnapshot('reopened', true));
+    expect(state.imageId).toBe('sprite-one');
+    expect(state.pointer).toBe(1);
+    expect(state.stack).toEqual(['first', 'reopened', 'third']);
+    expect(undoReducer(state, redo()).pointer).toBe(2);
+});
+
+test('another target cannot restore the previous costume history', () => {
+    let state;
+    state = undoReducer(state, clearUndoState('sprite-one'));
+    state = undoReducer(state, undoSnapshot('costume', true));
+    const stage = undoReducer(state, clearUndoState('stage-one'));
+    const reopened = undoReducer(stage, undoSnapshot('backdrop', true));
+    expect(reopened.pointer).toBe(0);
+    expect(reopened.stack).toEqual(['backdrop']);
+    expect(undoReducer(reopened, restoreUndoState(state))).toBe(reopened);
+});
+
 test('invalidSnapshot', () => {
     let defaultState;
     const state1 = {state: 1};

@@ -45,6 +45,9 @@ class PaperCanvas extends React.Component {
         ]);
     }
     componentDidMount () {
+        if (!this.props.imageId || this.props.undoImageId !== this.props.imageId) {
+            this.props.clearUndo(this.props.imageId);
+        }
         paper.setup(this.canvas);
         paper.view.on('resize', this.onViewResize);
         if (typeof ResizeObserver !== 'undefined') {
@@ -140,7 +143,7 @@ class PaperCanvas extends React.Component {
             this.props.setZoomLevelId(newZoomLevelId);
         }
         if (isViewRotated()) paper.view.rotation = 0;
-        this.props.clearUndo();
+        this.props.clearUndo(imageId);
         this.props.clearSelectedItems();
         this.props.clearHoveredItem();
         this.props.clearPasteOffset();
@@ -443,6 +446,7 @@ PaperCanvas.propTypes = {
     saveZoomLevel: PropTypes.func.isRequired,
     setZoomLevelId: PropTypes.func.isRequired,
     theme: PropTypes.string,
+    undoImageId: PropTypes.string,
     undoSnapshot: PropTypes.func.isRequired,
     updateViewBounds: PropTypes.func.isRequired,
     zoomLevelId: PropTypes.string,
@@ -454,15 +458,16 @@ const mapStateToProps = state => ({
     mode: state.scratchPaint.mode,
     cursor: state.scratchPaint.cursor,
     format: state.scratchPaint.format,
+    undoImageId: state.scratchPaint.undo.imageId,
     zoomLevels: state.scratchPaint.zoomLevels
 });
 const mapDispatchToProps = dispatch => ({
     undoSnapshot: snapshot => {
-        dispatch(undoSnapshot(snapshot));
+        dispatch(undoSnapshot(snapshot, true));
     },
-    clearUndo: () => {
+    clearUndo: imageId => {
         forgetCleanSnapshots();
-        dispatch(clearUndoState());
+        dispatch(clearUndoState(imageId));
     },
     clearSelectedItems: () => {
         dispatch(clearSelectedItems());
