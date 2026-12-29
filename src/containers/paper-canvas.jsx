@@ -27,6 +27,18 @@ import fixSvgGradients from '../lib/fix-svg-gradients';
 
 import styles from './paper-canvas.css';
 
+const fixEmbeddedImages = svgDom => {
+    let changed = false;
+    for (const image of svgDom.querySelectorAll('image[href]')) {
+        const href = image.getAttribute('href').trim();
+        if (!/^data:image\//i.test(href)) continue;
+        image.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', href);
+        image.removeAttribute('href');
+        changed = true;
+    }
+    return changed;
+};
+
 class PaperCanvas extends React.Component {
     constructor (props) {
         super(props);
@@ -250,7 +262,8 @@ class PaperCanvas extends React.Component {
                 viewBox[i] = parseFloat(viewBox[i]);
             }
         }
-        const source = fixSvgGradients(svgDom) ? svgDom : svg;
+        const fixedImages = fixEmbeddedImages(svgDom);
+        const source = fixSvgGradients(svgDom) || fixedImages ? svgDom : svg;
 
         const {applyMatrix, insertItems} = paper.settings;
         const onImportFailed = function (error) {

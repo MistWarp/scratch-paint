@@ -16,12 +16,40 @@ const makeCanvas = () => {
 const brokenArc = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
     '<path d="M0 0 A1e200 1e200 0 0 1 10 10" fill="#ff0000"/></svg>';
 
+const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const importRaster = (attributes, extra = '') => {
+    const canvas = makeCanvas();
+    canvas.props.updateViewBounds = jest.fn();
+    canvas.initializeSvg = jest.fn();
+    canvas.importSvg('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
+        `width="20" height="20">${extra}<g><image width="20" height="20" ${attributes}/></g></svg>`);
+    canvas.recalibrateSize.mock.calls[0][0]();
+    return canvas.initializeSvg.mock.calls[0][0].getItems({class: paper.Raster})[0];
+};
+
 describe('PaperCanvas SVG import', () => {
     beforeEach(() => {
         paper.setup(document.createElement('canvas'));
         setupLayers(Formats.VECTOR);
     });
     afterEach(() => paper.project.remove());
+
+    test('a plain href supplies the embedded picture to Paper', () => {
+        expect(importRaster(`href="${pixel}"`).source).toBe(pixel);
+    });
+
+    test('a plain href takes precedence over the legacy link even when gradients need repair', () => {
+        const gradient = '<defs><linearGradient id="fill"><stop offset="0" stop-color="red"/></linearGradient></defs>';
+        expect(importRaster(`xlink:href="data:image/png;base64,AAAA" href="${pixel}"`, gradient).source).toBe(pixel);
+    });
+
+    test('legacy embedded pictures still load', () => {
+        expect(importRaster(`xlink:href="${pixel}"`).source).toBe(pixel);
+    });
+
+    test('a remote href is never promoted to a Paper image source', () => {
+        expect(importRaster(`href="https://example.invalid/file" xlink:href="${pixel}"`).source).toBe(pixel);
+    });
 
     test('an SVG that paper cannot import leaves an empty vector canvas and working paper settings', () => {
         const canvas = makeCanvas();
