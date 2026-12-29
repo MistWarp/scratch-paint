@@ -24,20 +24,9 @@ import {updateViewBounds} from '../reducers/view-bounds';
 import {saveZoomLevel, setZoomLevelId} from '../reducers/zoom-levels';
 import {setImportingImage} from '../lib/tw-is-importing-image';
 import fixSvgGradients from '../lib/fix-svg-gradients';
+import {fixEmbeddedImages, sizeEmbeddedImage} from '../lib/fix-svg-images';
 
 import styles from './paper-canvas.css';
-
-const fixEmbeddedImages = svgDom => {
-    let changed = false;
-    for (const image of svgDom.querySelectorAll('image[href]')) {
-        const href = image.getAttribute('href').trim();
-        if (!/^data:image\//i.test(href)) continue;
-        image.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', href);
-        image.removeAttribute('href');
-        changed = true;
-    }
-    return changed;
-};
 
 class PaperCanvas extends React.Component {
     constructor (props) {
@@ -281,6 +270,7 @@ class PaperCanvas extends React.Component {
             expandShapes: true,
             insert: false,
             onError: onImportFailed,
+            onImport: sizeEmbeddedImage,
             onLoad: function (item) {
                 if (!item) {
                     onImportFailed();

@@ -19,11 +19,11 @@ const brokenArc = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="1
     '<path d="M0 0 A1e200 1e200 0 0 1 10 10" fill="#ff0000"/></svg>';
 
 const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-const importRaster = (attributes, extra = '') => {
+const importRaster = (attributes, extra = '', size = 'width="20" height="20"') => {
     const canvas = makeCanvas();
     canvas.initializeSvg = jest.fn();
     canvas.importSvg('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
-        `width="20" height="20">${extra}<g><image width="20" height="20" ${attributes}/></g></svg>`);
+        `width="20" height="20">${extra}<g><image ${size} ${attributes}/></g></svg>`);
     canvas.recalibrateSize.mock.calls[0][0]();
     return canvas.initializeSvg.mock.calls[0][0].getItems({class: paper.Raster})[0];
 };
@@ -50,6 +50,22 @@ describe('PaperCanvas SVG import', () => {
 
     test('a remote href is never promoted to a Paper image source', () => {
         expect(importRaster(`href="https://example.invalid/file" xlink:href="${pixel}"`).source).toBe(pixel);
+    });
+
+    test('embedded pictures with automatic dimensions keep their size and aspect ratio', () => {
+        const load = size => {
+            const raster = importRaster(`href="${pixel}" x="3" y="5"`, '', size);
+            Object.defineProperties(raster.image, {
+                naturalWidth: {value: 16},
+                naturalHeight: {value: 8}
+            });
+            raster.image.dispatchEvent(new Event('load'));
+            return [raster.width, raster.height, raster.position.x, raster.position.y, raster.visible];
+        };
+        expect(load('')).toEqual([16, 8, 11, 9, true]);
+        expect(load('width="auto" height="4"')).toEqual([8, 4, 7, 7, true]);
+        expect(load('width="12"')).toEqual([12, 6, 9, 8, true]);
+        expect(load('width="0" height="8"')).toEqual([0, 8, 3, 9, false]);
     });
 
     test('a comma-separated viewBox places an offset drawing at its rotation center', () => {
