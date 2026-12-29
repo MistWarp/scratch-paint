@@ -32,8 +32,11 @@ const sizeEmbeddedImage = (node, raster) => {
         let scale = 1;
         if (!autoWidth) scale = raster.width / naturalWidth;
         if (!autoHeight) scale = raster.height / naturalHeight;
-        raster.size = [naturalWidth * scale, naturalHeight * scale];
-        raster.matrix.translate(autoWidth ? raster.width / 2 : 0, autoHeight ? raster.height / 2 : 0);
+        raster.size = [naturalWidth, naturalHeight];
+        const dx = autoWidth ? (naturalWidth * scale) / 2 : 0;
+        const dy = autoHeight ? (naturalHeight * scale) / 2 : 0;
+        raster.matrix.translate(dx, dy);
+        raster.matrix.scale(scale);
     });
 };
 

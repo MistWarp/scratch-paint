@@ -60,11 +60,17 @@ describe('PaperCanvas SVG import', () => {
                 naturalHeight: {value: 8}
             });
             raster.image.dispatchEvent(new Event('load'));
-            return [raster.width, raster.height, raster.position.x, raster.position.y, raster.visible];
+            if (raster.visible) {
+                expect([raster.width, raster.height]).toEqual([16, 8]);
+                const saved = raster.exportSVG();
+                expect([saved.getAttribute('width'), saved.getAttribute('height')]).toEqual(['16', '8']);
+            }
+            return [raster.bounds.width, raster.bounds.height, raster.position.x, raster.position.y, raster.visible];
         };
         expect(load('')).toEqual([16, 8, 11, 9, true]);
         expect(load('width="auto" height="4"')).toEqual([8, 4, 7, 7, true]);
         expect(load('width="12"')).toEqual([12, 6, 9, 8, true]);
+        expect(load('width="1"')).toEqual([1, 0.5, 3.5, 5.25, true]);
         expect(load('width="0" height="8"')).toEqual([0, 8, 3, 9, false]);
     });
 
