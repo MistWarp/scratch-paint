@@ -121,10 +121,11 @@ class BoundingBoxTool {
                 this.setCursor(Cursors.GRAB);
             } else if (mode === BoundingBoxModes.SCALE) {
                 this.setSelectionBounds();
+                const skew = ScaleTool.isSkew(event, hitResult.item.data.index);
                 if (this._impreciseEqual(hitResult.item.position.x, this.boundsPath.position.x)) {
-                    this.setCursor(Cursors.RESIZE_NS);
+                    this.setCursor(skew ? Cursors.RESIZE_EW : Cursors.RESIZE_NS);
                 } else if (this._impreciseEqual(hitResult.item.position.y, this.boundsPath.position.y)) {
-                    this.setCursor(Cursors.RESIZE_EW);
+                    this.setCursor(skew ? Cursors.RESIZE_NS : Cursors.RESIZE_EW);
                 } else if (
                     hitResult.item.position.equals(this.boundsPath.bounds.bottomLeft) ||
                     hitResult.item.position.equals(this.boundsPath.bounds.topRight)
