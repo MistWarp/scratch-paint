@@ -4,6 +4,10 @@ import {getActionBounds} from '../view';
 import {BitmapModes} from '../../lib/modes';
 
 const MIN_SCALE_FACTOR = 0.0001;
+const MIN_SPAN = 1e-7;
+const HANDLES = [
+    'bottomLeft', 'leftCenter', 'topLeft', 'topCenter', 'topRight', 'rightCenter', 'bottomRight', 'bottomCenter'
+];
 
 /**
  * Tool to handle scaling items by pulling on the handles around the edges of the bounding
@@ -30,6 +34,12 @@ class ScaleTool {
         this.onUpdateImage = onUpdateImage;
     }
 
+    static isSkew (event, index) {
+        const {control, command, meta} = event.modifiers;
+        return index % 2 === 1 && (control || command || meta || (event.event &&
+            (event.event.ctrlKey || event.event.metaKey)));
+    }
+
     /**
      * @param {!paper.HitResult} hitResult Data about the location of the mouse click
      * @param {!object} boundsPath Where the boundaries of the hit item are
@@ -38,18 +48,17 @@ class ScaleTool {
     onMouseDown (hitResult, boundsPath, selectedItems) {
         if (this.active) return;
 
-        this.index = hitResult.item.data.index;
-        
         this.active = true;
-
-        const index = hitResult.item.data.index;
-        this.pivot = boundsPath.bounds[this._getOpposingRectCornerNameByIndex(index)].clone();
-        this.origPivot = boundsPath.bounds[this._getOpposingRectCornerNameByIndex(index)].clone();
-        this.corner = boundsPath.bounds[this._getRectCornerNameByIndex(index)].clone();
+        this.index = hitResult.item.data.index;
+        const bounds = boundsPath.firstChild ? boundsPath.firstChild.bounds : boundsPath.bounds;
+        this.origPivot = bounds[HANDLES[(this.index + 4) % 8]].clone();
+        this.pivot = this.origPivot;
+        this.corner = bounds[HANDLES[this.index]].clone();
         this.selectionAnchor = boundsPath.selectionAnchor;
         this.origSize = this.corner.subtract(this.pivot);
-        this.origCenter = boundsPath.bounds.center;
-        this.isCorner = this._isCorner(index);
+        this.origCenter = bounds.center.clone();
+        this.isCorner = this.index % 2 === 0;
+        this.lastShear = null;
         this.centered = false;
         this.lastSx = 1;
         this.lastSy = 1;
@@ -75,165 +84,77 @@ class ScaleTool {
         this.itemGroup.addChild(boundsPath);
         this.itemGroup.insertBelow(this.itemToInsertBelow);
         this.itemGroup.data.isHelperItem = true;
-
-        this.isSkew = false;
-        this.skewCenter = false;
-        this.lastSkx = 0;
-        this.lastSky = 0;
-        this.skewBounds = this.itemGroup.bounds.clone();
     }
     onMouseDrag (event) {
         if (!this.active) return;
 
-        const skewBounds = this.skewBounds;
-        const doShear = (skx, sky) => {
-            if (skx === 0 && sky === 0) return;
+        const bounds = getActionBounds(this.isBitmap);
+        const point = new paper.Point(
+            Math.max(bounds.left, Math.min(event.point.x, bounds.right)),
+            Math.max(bounds.top, Math.min(event.point.y, bounds.bottom))
+        );
+        this.corner = this.corner.add(point.subtract(this.lastPoint || event.lastPoint));
+        this.lastPoint = point;
 
-            let offcenterPosition;
-            if (!this.skewCenter) {
-                switch (this._getRectCornerNameByIndex(this.index)) {
-                case 'topCenter':
-                case 'leftCenter':
-                    offcenterPosition = this.itemGroup.position.add(
-                        new paper.Point(skewBounds.width / 2, skewBounds.height / 2)
-                    );
-                    break;
-                case 'bottomCenter':
-                case 'rightCenter':
-                    offcenterPosition = this.itemGroup.position.subtract(
-                        new paper.Point(skewBounds.width / 2, skewBounds.height / 2)
-                    );
-                    break;
-                }
-            }
-
-            const position = this.skewCenter ? this.itemGroup.position : offcenterPosition;
-
-            const shearMult = this.skewCenter ? 2 : 1;
-            // swap width and height because apparently
-            // shearing is based on the dimension perpendicular
-            // to the one that is being skewed
-            const shearX = (skx / skewBounds.height) * shearMult;
-            const shearY = (sky / skewBounds.width) * shearMult;
-
-            this.itemGroup.shear(shearX, shearY, position);
-            if (this.selectionAnchor) {
-                this.selectionAnchor.shear(-shearX, -shearY);
-            }
-        };
-
-        // Revert skew
-        doShear(-this.lastSkx, -this.lastSky);
-
-        this.skewCenter = event.modifiers.alt;
-
-        let skx = 0;
-        let sky = 0;
-        this.lastSkx = 0;
-        this.lastSky = 0;
-
-        if (event.modifiers.control && !this.isCorner) {
-            // Skew
-            if (this.isSkew === false) {
-                // Reset position
-                this.centered = false;
-                this.itemGroup.scale(1 / this.lastSx, 1 / this.lastSy, this.pivot);
-                if (this.selectionAnchor) {
-                    this.selectionAnchor.scale(this.lastSx, this.lastSy);
-                }
-                this.lastSx = 1;
-                this.lastSy = 1;
-            }
-
-            const delta = event.point.subtract(this.pivot);
-            switch (this._getRectCornerNameByIndex(this.index)) {
-            case 'topCenter':
-                delta.x *= -1;
-                delta.y = 0;
-                break;
-            case 'bottomCenter':
-                delta.y = 0;
-                break;
-            case 'leftCenter':
-                delta.y *= -1;
-                delta.x = 0;
-                break;
-            case 'rightCenter':
-                delta.x = 0;
-                break;
-            default:
-                delta.x = 0;
-                delta.y = 0;
-            }
-            skx = delta.x;
-            sky = delta.y;
-
-            doShear(skx, sky);
-        } else {
-            // Scale
-            const point = event.point;
-            const bounds = getActionBounds(this.isBitmap);
-            point.x = Math.max(bounds.left, Math.min(point.x, bounds.right));
-            point.y = Math.max(bounds.top, Math.min(point.y, bounds.bottom));
-
-            if (!this.lastPoint) this.lastPoint = event.lastPoint;
-            const delta = point.subtract(this.lastPoint);
-            this.lastPoint = point;
-
-            if (event.modifiers.alt) {
-                this.centered = true;
-                this.itemGroup.position = this.origCenter;
-                this.pivot = this.origCenter;
-            } else {
-                if (this.centered) {
-                    // Reset position if we were just in alt
-                    this.centered = false;
-                    this.itemGroup.scale(1 / this.lastSx, 1 / this.lastSy, this.pivot);
-                    if (this.selectionAnchor) {
-                        this.selectionAnchor.scale(this.lastSx, this.lastSy);
-                    }
-                    this.lastSx = 1;
-                    this.lastSy = 1;
-                }
-                this.pivot = this.origPivot;
-            }
-
-            this.corner = this.corner.add(delta);
-            let size = this.corner.subtract(this.pivot);
-            if (event.modifiers.alt) {
-                size = size.multiply(2);
-            }
-            let sx = 1.0;
-            let sy = 1.0;
-            if (Math.abs(this.origSize.x) > 0.0000001) {
-                sx = size.x / this.origSize.x;
-            }
-            if (Math.abs(this.origSize.y) > 0.0000001) {
-                sy = size.y / this.origSize.y;
-            }
-
-            const signx = sx > 0 ? 1 : -1;
-            const signy = sy > 0 ? 1 : -1;
-            if (this.isCorner && !event.modifiers.shift) {
-                sx = sy = Math.max(Math.abs(sx), Math.abs(sy));
-                sx *= signx;
-                sy *= signy;
-            }
-            sx = signx * Math.max(Math.abs(sx), MIN_SCALE_FACTOR);
-            sy = signy * Math.max(Math.abs(sy), MIN_SCALE_FACTOR);
-            this.itemGroup.scale(sx / this.lastSx, sy / this.lastSy, this.pivot);
-            if (this.selectionAnchor) {
-                this.selectionAnchor.scale(this.lastSx / sx, this.lastSy / sy);
-            }
-            this.lastSx = sx;
-            this.lastSy = sy;
+        const skew = ScaleTool.isSkew(event, this.index);
+        const centered = Boolean(event.modifiers.alt);
+        if (this.lastShear) {
+            this._shear(this.lastShear.negate());
+            this.lastShear = null;
         }
-        this.lastSkx = skx;
-        this.lastSky = sky;
+        if (skew || this.centered !== centered) {
+            this.applyScale(1, 1);
+        }
+        this.centered = centered;
+        this.pivot = centered ? this.origCenter : this.origPivot;
+
+        const size = this.corner.subtract(this.pivot).multiply(centered ? 2 : 1);
+        const hasWidth = Math.abs(this.origSize.x) > MIN_SPAN;
+        const hasHeight = Math.abs(this.origSize.y) > MIN_SPAN;
+        if (skew) {
+            if (this.clearScaleGuides) this.clearScaleGuides();
+            this.lastShear = new paper.Point(
+                hasHeight ? size.x / this.origSize.y : 0,
+                hasWidth ? size.y / this.origSize.x : 0
+            );
+            this._shear(this.lastShear);
+            return;
+        }
+
+        let sx = hasWidth ? size.x / this.origSize.x : 1;
+        let sy = hasHeight ? size.y / this.origSize.y : 1;
+        const flatCorner = this.isCorner && !(hasWidth && hasHeight);
+        if (!flatCorner && this.snapScale && this.snapScale(event, size, sx, sy)) return;
+        const signx = sx > 0 ? 1 : -1;
+        const signy = sy > 0 ? 1 : -1;
+        if (this.isCorner && !flatCorner && !event.modifiers.shift) {
+            sx = sy = Math.max(Math.abs(sx), Math.abs(sy));
+        }
+        this.applyScale(
+            signx * Math.max(Math.abs(sx), MIN_SCALE_FACTOR),
+            signy * Math.max(Math.abs(sy), MIN_SCALE_FACTOR)
+        );
+    }
+    applyScale (sx, sy) {
+        if (sx === this.lastSx && sy === this.lastSy) return;
+        this.itemGroup.scale(sx / this.lastSx, sy / this.lastSy, this.pivot);
+        if (this.selectionAnchor) {
+            this.selectionAnchor.scale(this.lastSx / sx, this.lastSy / sy);
+        }
+        this.lastSx = sx;
+        this.lastSy = sy;
+    }
+    _shear (shear) {
+        this.itemGroup.shear(shear, this.pivot);
+        if (this.selectionAnchor) {
+            this.selectionAnchor.shear(shear.negate());
+        }
     }
     onMouseUp () {
         if (!this.active) return;
+        if (this.clearScaleGuides) this.clearScaleGuides();
         this.lastPoint = null;
+        this.lastShear = null;
 
         this.pivot = null;
         this.origPivot = null;
@@ -249,7 +170,7 @@ class ScaleTool {
         }
         this.boundsPath.remove();
         this.boundsPath = null;
-        
+
         // mark text items as scaled (for later use on font size calc)
         for (let i = 0; i < this.itemGroup.children.length; i++) {
             const child = this.itemGroup.children[i];
@@ -268,60 +189,9 @@ class ScaleTool {
             this.itemGroup.layer.addChildren(this.itemGroup.children);
         }
         this.itemGroup.remove();
-        
+
         this.onUpdateImage();
         this.active = false;
-    }
-    _getRectCornerNameByIndex (index) {
-        switch (index) {
-        case 0:
-            return 'bottomLeft';
-        case 1:
-            return 'leftCenter';
-        case 2:
-            return 'topLeft';
-        case 3:
-            return 'topCenter';
-        case 4:
-            return 'topRight';
-        case 5:
-            return 'rightCenter';
-        case 6:
-            return 'bottomRight';
-        case 7:
-            return 'bottomCenter';
-        }
-    }
-    _getOpposingRectCornerNameByIndex (index) {
-        switch (index) {
-        case 0:
-            return 'topRight';
-        case 1:
-            return 'rightCenter';
-        case 2:
-            return 'bottomRight';
-        case 3:
-            return 'bottomCenter';
-        case 4:
-            return 'bottomLeft';
-        case 5:
-            return 'leftCenter';
-        case 6:
-            return 'topLeft';
-        case 7:
-            return 'topCenter';
-        }
-    }
-    _isCorner (index) {
-        switch (index) {
-        case 0:
-        case 2:
-        case 4:
-        case 6:
-            return true;
-        default:
-            return false;
-        }
     }
 }
 
