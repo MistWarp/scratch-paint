@@ -185,8 +185,11 @@ const BACKGROUND_TILE_LIGHT = '#E9EEF5';
 const BACKGROUND_DARK = '#202124';
 const BACKGROUND_TILE_DARK = '#292B30';
 
-const _makeBackgroundPaper = function (width, height, opacity) {
-    // creates a checkerboard path of width * height squares in color on white
+const _evenTileCount = length => 2 * Math.ceil(length / (2 * CHECKERBOARD_SIZE));
+
+const _makeBackgroundPaper = function (bounds, opacity) {
+    const width = _evenTileCount(bounds.width);
+    const height = _evenTileCount(bounds.height);
     let x = 0;
     let y = 0;
     const pathPoints = [];
@@ -218,7 +221,7 @@ const _makeBackgroundPaper = function (width, height, opacity) {
     vPath.guide = true;
     vPath.locked = true;
     vPath.position = CENTER;
-    const mask = new paper.Shape.Rectangle(MAX_WORKSPACE_BOUNDS);
+    const mask = new paper.Shape.Rectangle(bounds);
     mask.position = CENTER;
     mask.guide = true;
     mask.locked = true;
@@ -312,12 +315,7 @@ const _makeBackgroundGuideLayer = function (format) {
     vWorkspaceBounds.fillColor = new paper.Color(WORKSPACE_BOUNDS_LIGHT);
     vWorkspaceBounds.position = CENTER;
 
-    // Add 1 to the height because it's an odd number otherwise, and we want it to be even
-    // so the corner of the checkerboard to line up with the center crosshair
-    const vBackground = _makeBackgroundPaper(
-        MAX_WORKSPACE_BOUNDS.width / CHECKERBOARD_SIZE,
-        (MAX_WORKSPACE_BOUNDS.height / CHECKERBOARD_SIZE) + 1,
-        0.42);
+    const vBackground = _makeBackgroundPaper(MAX_WORKSPACE_BOUNDS, 0.42);
     vBackground.position = CENTER;
     vBackground.scaling = new paper.Point(CHECKERBOARD_SIZE, CHECKERBOARD_SIZE);
 
@@ -327,10 +325,7 @@ const _makeBackgroundGuideLayer = function (format) {
     setGuideItem(vectorBackground);
     guideLayer.vectorBackground = vectorBackground;
 
-    const bitmapBackground = _makeBackgroundPaper(
-        ART_BOARD_WIDTH / CHECKERBOARD_SIZE,
-        ART_BOARD_HEIGHT / CHECKERBOARD_SIZE,
-        0.42);
+    const bitmapBackground = _makeBackgroundPaper(ART_BOARD_BOUNDS, 0.42);
     bitmapBackground.position = CENTER;
     bitmapBackground.scaling = new paper.Point(CHECKERBOARD_SIZE, CHECKERBOARD_SIZE);
     bitmapBackground.guide = true;
